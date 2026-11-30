@@ -1593,6 +1593,8 @@ def api_intercom_call_create():
     if not apartment:
         return jsonify({"error": "apartment обязателен"}), 400
     camera_id = data.get("camera_id")
+    if camera_id in (None, "", 0, "0"):
+        camera_id = get_app_setting("intercom_camera_id", "")
     try:
         camera_id = int(camera_id) if camera_id not in (None, "", 0, "0") else None
     except (TypeError, ValueError):
@@ -1645,15 +1647,22 @@ def api_intercom_call_open(call_id: int):
         return jsonify({"error": "not found"}), 404
     if not _call_visible(call):
         return jsonify({"error": "forbidden"}), 403
+    if get_app_setting("intercom_enabled", "1") in ("0", "false", "False"):
+        return jsonify({"error": "домофон отключён в настройках"}), 409
     door_result = ""
     door_url = get_app_setting("intercom_door_url", "").strip()
+    door_method = (get_app_setting("intercom_door_method", "POST") or "POST").upper()
+    try:
+        door_timeout = max(1, min(30, int(get_app_setting("intercom_timeout", "5") or 5)))
+    except (TypeError, ValueError):
+        door_timeout = 5
     if door_url:
         try:
-            response = requests.post(
-                door_url,
-                json={"call_id": call_id, "apartment": call.get("apartment", "")},
-                timeout=5,
-            )
+            payload = {"call_id": call_id, "apartment": call.get("apartment", "")}
+            if door_method == "GET":
+                response = requests.get(door_url, params=payload, timeout=door_timeout)
+            else:
+                response = requests.post(door_url, json=payload, timeout=door_timeout)
             door_result = "ok" if response.ok else f"HTTP {response.status_code}"
         except requests.RequestException as exc:
             door_result = str(exc)
@@ -2624,7 +2633,17 @@ def settings():
         "viewer_ingest_token": get_ingest_token(),
         "streamer_url": get_streamer_url(),
         "streamer_token": get_streamer_token(),
-        "intercom_door_url": get_app_setting("intercom_door_url", ""),
+    }
+    try:
+        intercom_timeout = int(get_app_setting("intercom_timeout", "5") or 5)
+    except (TypeError, ValueError):
+        intercom_timeout = 5
+    intercom = {
+        "enabled": get_app_setting("intercom_enabled", "1") not in ("0", "false", "False"),
+        "door_url": get_app_setting("intercom_door_url", ""),
+        "method": (get_app_setting("intercom_door_method", "POST") or "POST").upper(),
+        "camera_id": get_app_setting("intercom_camera_id", ""),
+        "timeout": max(1, min(30, intercom_timeout)),
     }
     return render_template(
         "settings.html", buildings=buildings, territories=territories, objects=objects,
@@ -2632,7 +2651,7 @@ def settings():
         users=users, holidays=holidays, zones=zones, notify=notify, jobs=jobs,
         current_year=time.localtime().tm_year,
         geo_provider=geo_provider, yandex_key=yandex_key,
-        integration=integration,
+        integration=integration, intercom=intercom,
     )
 
 
@@ -2644,7 +2663,6 @@ def save_integration_settings():
     streamer_url = (request.form.get("streamer_url") or "").strip().rstrip("/")
     viewer_key = (request.form.get("viewer_ingest_token") or "").strip()
     streamer_key = (request.form.get("streamer_token") or "").strip()
-    intercom_door_url = (request.form.get("intercom_door_url") or "").strip()
     if viewer_url and not viewer_url.startswith(("http://", "https://")):
         viewer_url = "http://" + viewer_url
     if streamer_url and not streamer_url.startswith(("http://", "https://")):
@@ -2652,8 +2670,37 @@ def save_integration_settings():
     set_viewer_url(viewer_url)
     set_streamer_url(streamer_url)
     db = get_db()
-    for key, value in (("viewer_ingest_token", viewer_key), ("streamer_token", streamer_key),
-                       ("intercom_door_url", intercom_door_url)):
+    for key, value in (("viewer_ingest_token", viewer_key), ("streamer_token", streamer_key)):
+        db.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, value),
+        )
+    db.commit()
+    return redirect(url_for("settings"))
+
+
+@app.post("/settings/intercom")
+@admin_required
+def save_intercom_settings():
+    door_url = (request.form.get("intercom_door_url") or "").strip()
+    method = (request.form.get("intercom_door_method") or "POST").upper()
+    if method not in ("GET", "POST"):
+        method = "POST"
+    camera_id = (request.form.get("intercom_camera_id") or "").strip()
+    try:
+        timeout = max(1, min(30, int(request.form.get("intercom_timeout") or 5)))
+    except (TypeError, ValueError):
+        timeout = 5
+    values = {
+        "intercom_enabled": "1" if request.form.get("intercom_enabled") else "0",
+        "intercom_door_url": door_url,
+        "intercom_door_method": method,
+        "intercom_camera_id": camera_id,
+        "intercom_timeout": str(timeout),
+    }
+    db = get_db()
+    for key, value in values.items():
         db.execute(
             "INSERT INTO settings (key, value) VALUES (?, ?) "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value",

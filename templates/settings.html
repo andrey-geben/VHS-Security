@@ -48,11 +48,42 @@
           <label>Ключ Streamer
             <input name="streamer_token" value="{{ integration.streamer_token }}" type="password" autocomplete="new-password" placeholder="X-VHS-Key Streamer">
           </label>
-          <label style="grid-column:1/-1">URL открытия двери домофона
-            <input name="intercom_door_url" value="{{ integration.intercom_door_url }}" placeholder="http://192.168.1.60/door/open">
-          </label>
         </div>
         <div style="margin-top:10px"><button class="ghost" type="submit">Сохранить интеграцию</button></div>
+      </form>
+    </section>
+    <section class="card wide">
+      <h2>Домофон</h2>
+      <p class="muted">Входящие вызовы, видео с камеры и удалённое открытие двери. URL вызывается при нажатии «Открыть дверь» на странице жителя.</p>
+      <form method="post" action="{{ url_for('save_intercom_settings') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;color:var(--ink)">
+          <input type="checkbox" name="intercom_enabled" value="1" {% if intercom.enabled %}checked{% endif %}>
+          Домофон включён
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 180px 180px;gap:10px">
+          <label>URL открытия двери
+            <input name="intercom_door_url" value="{{ intercom.door_url }}" placeholder="http://192.168.1.60/door/open">
+          </label>
+          <label>Метод
+            <select name="intercom_door_method">
+              <option value="POST" {% if intercom.method == 'POST' %}selected{% endif %}>POST JSON</option>
+              <option value="GET" {% if intercom.method == 'GET' %}selected{% endif %}>GET</option>
+            </select>
+          </label>
+          <label>Таймаут, сек
+            <input name="intercom_timeout" type="number" min="1" max="30" value="{{ intercom.timeout }}">
+          </label>
+          <label style="grid-column:1/-1">Камера домофона по умолчанию
+            <select name="intercom_camera_id">
+              <option value="">Без видео</option>
+              {% for c in cameras %}
+              <option value="{{ c.id }}" {% if intercom.camera_id|string == c.id|string %}selected{% endif %}>{{ c.name }} · {{ c.camera_ref }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <div style="margin-top:10px"><button class="ghost" type="submit">Сохранить домофон</button></div>
       </form>
     </section>
     <section class="card wide">

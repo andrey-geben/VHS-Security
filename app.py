@@ -190,6 +190,85 @@ CREATE TABLE IF NOT EXISTS users (
     active INTEGER NOT NULL DEFAULT 1,
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS resident_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    apartment TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS intercom_calls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    apartment TEXT NOT NULL DEFAULT '',
+    camera_id INTEGER REFERENCES cameras(id) ON DELETE SET NULL,
+    resident_username TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'ringing',
+    created_at REAL NOT NULL,
+    answered_at REAL,
+    opened_at REAL,
+    ended_at REAL,
+    door_opened INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'intercom',
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS guest_passes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    apartment TEXT NOT NULL DEFAULT '',
+    resident_username TEXT NOT NULL DEFAULT '',
+    visitor_name TEXT NOT NULL DEFAULT '',
+    valid_from REAL NOT NULL,
+    valid_until REAL NOT NULL,
+    max_uses INTEGER NOT NULL DEFAULT 1,
+    used_count INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at REAL NOT NULL,
+    revoked_at REAL
+);
+CREATE TABLE IF NOT EXISTS guest_pass_uses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pass_id INTEGER NOT NULL REFERENCES guest_passes(id) ON DELETE CASCADE,
+    ts REAL NOT NULL,
+    action TEXT NOT NULL DEFAULT 'use',
+    detail TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS access_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    apartment TEXT NOT NULL DEFAULT '',
+    resident_username TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    call_id INTEGER REFERENCES intercom_calls(id) ON DELETE SET NULL,
+    pass_id INTEGER REFERENCES guest_passes(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS appeals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'other',
+    author_username TEXT NOT NULL DEFAULT '',
+    apartment TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    resolved_at REAL,
+    resolution TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS appeal_signatures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    appeal_id INTEGER NOT NULL REFERENCES appeals(id) ON DELETE CASCADE,
+    username TEXT NOT NULL,
+    apartment TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    UNIQUE(appeal_id, username)
+);
+CREATE INDEX IF NOT EXISTS idx_intercom_calls_apartment ON intercom_calls(apartment, created_at);
+CREATE INDEX IF NOT EXISTS idx_guest_passes_code ON guest_passes(code);
+CREATE INDEX IF NOT EXISTS idx_access_log_ts ON access_log(ts);
+CREATE INDEX IF NOT EXISTS idx_appeal_signatures_appeal ON appeal_signatures(appeal_id);
 CREATE TABLE IF NOT EXISTS alarms (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     event_id INTEGER NOT NULL UNIQUE REFERENCES events(id) ON DELETE CASCADE,
@@ -1313,6 +1392,9 @@ def _current_user():
 def _protect():
     if request.path == "/api/integrations/viewer/events":
         return
+    # Домофон вызывает Security с сервисным ключом, без браузерной сессии/CSRF.
+    if request.path == "/api/access/intercom/calls" and request.headers.get("X-VHS-Key"):
+        return
     if request.path == "/login" and request.method == "POST":
         origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
         if origin and urlparse(origin).netloc != request.host:
@@ -1346,6 +1428,536 @@ def login_required(view):
         g.user = user
         return view(*args, **kwargs)
     return wrapped
+
+
+# ======================================================================
+# Житель: домофон, гостевые пропуска, коллективные обращения
+# ======================================================================
+def _access_device_ok() -> bool:
+    expected = get_ingest_token()
+    provided = (request.headers.get("X-VHS-Key") or request.headers.get("X-Access-Token") or "").strip()
+    return bool(expected and provided and hmac.compare_digest(expected, provided))
+
+
+def _resident_record(username: str) -> dict:
+    row = one("SELECT * FROM resident_accounts WHERE username=?", (username,))
+    if row:
+        return dict(row)
+    now = time.time()
+    db = get_db()
+    db.execute(
+        "INSERT INTO resident_accounts (username, apartment, phone, created_at) VALUES (?, '', '', ?)",
+        (username, now),
+    )
+    db.commit()
+    return dict(one("SELECT * FROM resident_accounts WHERE username=?", (username,)))
+
+
+def _is_uk() -> bool:
+    return (getattr(g, "user", None) or {}).get("role") == "admin"
+
+
+def _expire_guest_passes() -> None:
+    now = time.time()
+    db = get_db()
+    db.execute(
+        "UPDATE guest_passes SET status='expired' "
+        "WHERE status='active' AND valid_until <= ?",
+        (now,),
+    )
+    db.execute(
+        "UPDATE guest_passes SET status='used' "
+        "WHERE status='active' AND used_count >= max_uses",
+    )
+    db.commit()
+
+
+def _pass_state(row: dict) -> str:
+    state = str(row.get("status") or "active")
+    now = time.time()
+    if state == "active":
+        if row.get("valid_from") and float(row["valid_from"]) > now:
+            return "scheduled"
+        if row.get("valid_until") and float(row["valid_until"]) <= now:
+            return "expired"
+        if int(row.get("used_count") or 0) >= int(row.get("max_uses") or 1):
+            return "used"
+    return state
+
+
+def _pass_json(row: dict) -> dict:
+    item = dict(row)
+    item["state"] = _pass_state(item)
+    item["valid_from_iso"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(item.get("valid_from") or 0))
+    item["valid_until_iso"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(item.get("valid_until") or 0))
+    return item
+
+
+def _access_log_add(action: str, source: str, detail: str = "", *,
+                    apartment: str = "", resident_username: str = "",
+                    call_id: int | None = None, pass_id: int | None = None) -> None:
+    get_db().execute(
+        "INSERT INTO access_log (ts, apartment, resident_username, action, source, detail, call_id, pass_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (time.time(), apartment, resident_username, action, source, detail, call_id, pass_id),
+    )
+
+
+def _call_visible(call: dict) -> bool:
+    if _is_uk():
+        return True
+    user = (getattr(g, "user", None) or {}).get("username") or ""
+    if call.get("resident_username") == user:
+        return True
+    profile = _resident_record(user) if user else {}
+    return bool(profile.get("apartment") and call.get("apartment") == profile["apartment"])
+
+
+def _call_json(row: dict) -> dict:
+    item = dict(row)
+    item["active"] = item.get("status") in ("ringing", "answered", "opened")
+    item["created_iso"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(item.get("created_at") or 0))
+    return item
+
+
+_CALL_SELECT = (
+    "SELECT ic.*, c.name AS camera_name, c.stream_url AS stream_url "
+    "FROM intercom_calls ic LEFT JOIN cameras c ON c.id=ic.camera_id "
+)
+
+
+@app.get("/resident")
+@login_required
+def resident_page():
+    return render_template("resident.html")
+
+
+@app.get("/pass")
+def guest_pass_page():
+    return render_template("pass.html")
+
+
+@app.get("/api/access/profile")
+@login_required
+def api_access_profile():
+    user = g.user
+    return jsonify({"profile": _resident_record(user["username"]), "role": user.get("role")})
+
+
+@app.post("/api/access/profile")
+@login_required
+def api_access_profile_save():
+    data = request.get_json(silent=True) or {}
+    username = g.user["username"]
+    apartment = str(data.get("apartment") or "").strip()[:80]
+    phone = str(data.get("phone") or "").strip()[:40]
+    db = get_db()
+    db.execute(
+        "INSERT INTO resident_accounts (username, apartment, phone, created_at) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(username) DO UPDATE SET apartment=excluded.apartment, phone=excluded.phone",
+        (username, apartment, phone, time.time()),
+    )
+    db.commit()
+    return jsonify({"ok": True, "profile": _resident_record(username)})
+
+
+@app.get("/api/access/intercom")
+@login_required
+def api_intercom_calls():
+    profile = _resident_record(g.user["username"])
+    try:
+        limit = max(1, min(int(request.args.get("limit", 50)), 200))
+    except (TypeError, ValueError):
+        limit = 50
+    if _is_uk():
+        calls = rows(_CALL_SELECT + "ORDER BY ic.created_at DESC LIMIT ?", (limit,))
+    else:
+        calls = rows(
+            _CALL_SELECT + "WHERE ic.resident_username=? OR (ic.apartment!='' AND ic.apartment=?) "
+            "ORDER BY ic.created_at DESC LIMIT ?",
+            (g.user["username"], profile.get("apartment") or "", limit),
+        )
+    return jsonify({"calls": [_call_json(c) for c in calls], "profile": profile, "is_uk": _is_uk()})
+
+
+@app.post("/api/access/intercom/calls")
+def api_intercom_call_create():
+    device = _access_device_ok()
+    user = _current_user()
+    if not device and not user:
+        return jsonify({"error": "unauthorized"}), 401
+    data = request.get_json(silent=True) or {}
+    apartment = str(data.get("apartment") or "").strip()[:80]
+    if not apartment and user:
+        apartment = str(_resident_record(user["username"]).get("apartment") or "")
+    if not apartment:
+        return jsonify({"error": "apartment обязателен"}), 400
+    camera_id = data.get("camera_id")
+    try:
+        camera_id = int(camera_id) if camera_id not in (None, "", 0, "0") else None
+    except (TypeError, ValueError):
+        camera_id = None
+    resident = one(
+        "SELECT username FROM resident_accounts WHERE apartment=? ORDER BY id LIMIT 1",
+        (apartment,),
+    )
+    db = get_db()
+    cursor = db.execute(
+        "INSERT INTO intercom_calls (apartment, camera_id, resident_username, status, created_at, source, metadata_json) "
+        "VALUES (?, ?, ?, 'ringing', ?, ?, ?)",
+        (apartment, camera_id, (resident or {}).get("username", ""), time.time(),
+         "device" if device else "web", json.dumps(data, ensure_ascii=False)),
+    )
+    _access_log_add("intercom_ring", "device" if device else "web",
+                    "Входящий вызов с домофона", apartment=apartment,
+                    resident_username=(resident or {}).get("username", ""),
+                    call_id=cursor.lastrowid)
+    db.commit()
+    call = one(_CALL_SELECT + "WHERE ic.id=?", (cursor.lastrowid,))
+    return jsonify({"ok": True, "call": _call_json(call)}), 201
+
+
+@app.post("/api/access/intercom/calls/<int:call_id>/answer")
+@login_required
+def api_intercom_call_answer(call_id: int):
+    call = one("SELECT * FROM intercom_calls WHERE id=?", (call_id,))
+    if not call:
+        return jsonify({"error": "not found"}), 404
+    if not _call_visible(call):
+        return jsonify({"error": "forbidden"}), 403
+    db = get_db()
+    db.execute(
+        "UPDATE intercom_calls SET status='answered', answered_at=COALESCE(answered_at, ?) WHERE id=?",
+        (time.time(), call_id),
+    )
+    _access_log_add("intercom_answer", "smartphone", "Житель ответил на вызов",
+                    apartment=call.get("apartment", ""), resident_username=call.get("resident_username", ""),
+                    call_id=call_id)
+    db.commit()
+    return jsonify({"ok": True, "call": _call_json(one(_CALL_SELECT + "WHERE ic.id=?", (call_id,)))})
+
+
+@app.post("/api/access/intercom/calls/<int:call_id>/open")
+@login_required
+def api_intercom_call_open(call_id: int):
+    call = one("SELECT * FROM intercom_calls WHERE id=?", (call_id,))
+    if not call:
+        return jsonify({"error": "not found"}), 404
+    if not _call_visible(call):
+        return jsonify({"error": "forbidden"}), 403
+    door_result = ""
+    door_url = get_app_setting("intercom_door_url", "").strip()
+    if door_url:
+        try:
+            response = requests.post(
+                door_url,
+                json={"call_id": call_id, "apartment": call.get("apartment", "")},
+                timeout=5,
+            )
+            door_result = "ok" if response.ok else f"HTTP {response.status_code}"
+        except requests.RequestException as exc:
+            door_result = str(exc)
+    else:
+        door_result = "door_url not configured"
+    now = time.time()
+    db = get_db()
+    db.execute(
+        "UPDATE intercom_calls SET door_opened=1, opened_at=COALESCE(opened_at, ?), status='opened' WHERE id=?",
+        (now, call_id),
+    )
+    _access_log_add("door_open", "smartphone",
+                    f"Дверь открыта удалённо ({door_result})",
+                    apartment=call.get("apartment", ""), resident_username=call.get("resident_username", ""),
+                    call_id=call_id)
+    db.commit()
+    return jsonify({"ok": True, "door": door_result,
+                    "call": _call_json(one(_CALL_SELECT + "WHERE ic.id=?", (call_id,)))})
+
+
+@app.post("/api/access/intercom/calls/<int:call_id>/end")
+@login_required
+def api_intercom_call_end(call_id: int):
+    call = one("SELECT * FROM intercom_calls WHERE id=?", (call_id,))
+    if not call:
+        return jsonify({"error": "not found"}), 404
+    if not _call_visible(call):
+        return jsonify({"error": "forbidden"}), 403
+    db = get_db()
+    db.execute("UPDATE intercom_calls SET status='ended', ended_at=? WHERE id=?", (time.time(), call_id))
+    _access_log_add("intercom_end", "smartphone", "Вызов завершён",
+                    apartment=call.get("apartment", ""), resident_username=call.get("resident_username", ""),
+                    call_id=call_id)
+    db.commit()
+    return jsonify({"ok": True})
+
+
+@app.get("/api/access/log")
+@login_required
+def api_access_log():
+    try:
+        limit = max(1, min(int(request.args.get("limit", 100)), 500))
+    except (TypeError, ValueError):
+        limit = 100
+    if _is_uk():
+        logs = rows("SELECT * FROM access_log ORDER BY ts DESC LIMIT ?", (limit,))
+    else:
+        profile = _resident_record(g.user["username"])
+        logs = rows(
+            "SELECT * FROM access_log WHERE resident_username=? OR (apartment!='' AND apartment=?) "
+            "ORDER BY ts DESC LIMIT ?",
+            (g.user["username"], profile.get("apartment") or "", limit),
+        )
+    for item in logs:
+        item["iso"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(item.get("ts") or 0))
+    return jsonify({"entries": logs})
+
+
+@app.get("/api/access/passes")
+@login_required
+def api_guest_passes():
+    _expire_guest_passes()
+    if _is_uk():
+        items = rows("SELECT * FROM guest_passes ORDER BY created_at DESC LIMIT 200")
+    else:
+        profile = _resident_record(g.user["username"])
+        items = rows(
+            "SELECT * FROM guest_passes WHERE resident_username=? OR (apartment!='' AND apartment=?) "
+            "ORDER BY created_at DESC LIMIT 200",
+            (g.user["username"], profile.get("apartment") or ""),
+        )
+    return jsonify({"passes": [_pass_json(p) for p in items], "profile": _resident_record(g.user["username"])})
+
+
+def _new_guest_code() -> str:
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    db = get_db()
+    for _ in range(20):
+        code = "".join(secrets.choice(alphabet) for _ in range(7))
+        if not one("SELECT id FROM guest_passes WHERE code=?", (code,)):
+            return code
+    raise RuntimeError("не удалось сгенерировать код")
+
+
+@app.post("/api/access/passes")
+@login_required
+def api_guest_pass_create():
+    data = request.get_json(silent=True) or {}
+    profile = _resident_record(g.user["username"])
+    apartment = str(data.get("apartment") or profile.get("apartment") or "").strip()[:80]
+    if not _is_uk():
+        apartment = str(profile.get("apartment") or "").strip()[:80]
+    if not apartment:
+        return jsonify({"error": "сначала укажите квартиру в профиле"}), 400
+    try:
+        minutes = max(1, min(int(data.get("valid_minutes", 60)), 10080))
+    except (TypeError, ValueError):
+        minutes = 60
+    try:
+        max_uses = max(1, min(int(data.get("max_uses", 1)), 1000))
+    except (TypeError, ValueError):
+        max_uses = 1
+    now = time.time()
+    code = _new_guest_code()
+    db = get_db()
+    cursor = db.execute(
+        "INSERT INTO guest_passes (code, apartment, resident_username, visitor_name, valid_from, valid_until, "
+        "max_uses, used_count, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'active', ?)",
+        (code, apartment, g.user["username"], str(data.get("visitor_name") or "").strip()[:120],
+         now, now + minutes * 60, max_uses, now),
+    )
+    _access_log_add("pass_created", "resident", f"Создан пропуск {code}",
+                    apartment=apartment, resident_username=g.user["username"],
+                    pass_id=cursor.lastrowid)
+    db.commit()
+    item = one("SELECT * FROM guest_passes WHERE id=?", (cursor.lastrowid,))
+    return jsonify({"ok": True, "pass": _pass_json(item)}), 201
+
+
+@app.post("/api/access/passes/<int:pass_id>/revoke")
+@login_required
+def api_guest_pass_revoke(pass_id: int):
+    item = one("SELECT * FROM guest_passes WHERE id=?", (pass_id,))
+    if not item:
+        return jsonify({"error": "not found"}), 404
+    if not _is_uk() and item.get("resident_username") != g.user["username"]:
+        profile = _resident_record(g.user["username"])
+        if not profile.get("apartment") or item.get("apartment") != profile["apartment"]:
+            return jsonify({"error": "forbidden"}), 403
+    db = get_db()
+    db.execute("UPDATE guest_passes SET status='revoked', revoked_at=? WHERE id=? AND status='active'",
+               (time.time(), pass_id))
+    _access_log_add("pass_revoked", "resident", f"Пропуск {item.get('code')} отозван",
+                    apartment=item.get("apartment", ""), resident_username=item.get("resident_username", ""),
+                    pass_id=pass_id)
+    db.commit()
+    return jsonify({"ok": True, "pass": _pass_json(one("SELECT * FROM guest_passes WHERE id=?", (pass_id,)))})
+
+
+@app.get("/api/access/passes/verify")
+def api_guest_pass_verify():
+    _expire_guest_passes()
+    code = (request.args.get("code") or "").strip().upper()
+    if not code:
+        return jsonify({"ok": False, "error": "code обязателен"}), 400
+    item = one("SELECT * FROM guest_passes WHERE code=?", (code,))
+    if not item:
+        return jsonify({"ok": False, "error": "код не найден"}), 404
+    state = _pass_state(item)
+    return jsonify({
+        "ok": state == "active",
+        "state": state,
+        "code": item["code"],
+        "apartment": item.get("apartment"),
+        "visitor_name": item.get("visitor_name"),
+        "valid_until": time.strftime(
+            "%Y-%m-%d %H:%M:%S", time.localtime(item.get("valid_until") or 0)),
+        "remaining_uses": max(0, int(item.get("max_uses") or 1) - int(item.get("used_count") or 0)),
+    })
+
+
+@app.post("/api/access/passes/use")
+def api_guest_pass_use():
+    _expire_guest_passes()
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code") or "").strip().upper()
+    if not code:
+        return jsonify({"ok": False, "error": "code обязателен"}), 400
+    item = one("SELECT * FROM guest_passes WHERE code=?", (code,))
+    if not item:
+        return jsonify({"ok": False, "error": "код не найден"}), 404
+    state = _pass_state(item)
+    if state != "active":
+        return jsonify({"ok": False, "state": state, "error": "пропуск недействителен"}), 409
+    db = get_db()
+    used = int(item.get("used_count") or 0) + 1
+    next_status = "used" if used >= int(item.get("max_uses") or 1) else "active"
+    db.execute("UPDATE guest_passes SET used_count=?, status=? WHERE id=?", (used, next_status, item["id"]))
+    db.execute("INSERT INTO guest_pass_uses (pass_id, ts, action, detail) VALUES (?, ?, 'use', ?)",
+               (item["id"], time.time(), f"Проход по коду {code}"))
+    _access_log_add("pass_used", "courier", f"Проход по коду {code}",
+                    apartment=item.get("apartment", ""), resident_username=item.get("resident_username", ""),
+                    pass_id=item["id"])
+    db.commit()
+    return jsonify({"ok": True, "state": next_status, "remaining_uses": max(
+        0, int(item.get("max_uses") or 1) - used)})
+
+
+def _appeal_json(row: dict, signatures: list | None = None) -> dict:
+    item = dict(row)
+    item["created_iso"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(item.get("created_at") or 0))
+    item["status_label"] = {"open": "Открыто", "in_progress": "В работе", "resolved": "Решено"}.get(
+        item.get("status"), item.get("status"))
+    if signatures is not None:
+        item["signatures"] = signatures
+    return item
+
+
+@app.get("/api/access/appeals")
+@login_required
+def api_appeals():
+    username = g.user["username"]
+    items = rows(
+        "SELECT a.*, "
+        "(SELECT COUNT(*) FROM appeal_signatures s WHERE s.appeal_id=a.id) AS signature_count, "
+        "EXISTS(SELECT 1 FROM appeal_signatures s WHERE s.appeal_id=a.id AND s.username=?) AS signed "
+        "FROM appeals a ORDER BY a.updated_at DESC LIMIT 200",
+        (username,),
+    )
+    result = []
+    for item in items:
+        result.append(_appeal_json(item))
+    return jsonify({"appeals": result, "profile": _resident_record(username), "is_uk": _is_uk()})
+
+
+@app.post("/api/access/appeals")
+@login_required
+def api_appeal_create():
+    data = request.get_json(silent=True) or {}
+    title = str(data.get("title") or "").strip()
+    body = str(data.get("body") or "").strip()
+    if not title:
+        return jsonify({"error": "title обязателен"}), 400
+    profile = _resident_record(g.user["username"])
+    apartment = str(data.get("apartment") or profile.get("apartment") or "").strip()[:80]
+    category = str(data.get("category") or "other").strip()[:40]
+    now = time.time()
+    db = get_db()
+    cursor = db.execute(
+        "INSERT INTO appeals (title, body, category, author_username, apartment, status, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, 'open', ?, ?)",
+        (title[:200], body[:4000], category, g.user["username"], apartment, now, now),
+    )
+    db.execute(
+        "INSERT OR IGNORE INTO appeal_signatures (appeal_id, username, apartment, created_at) VALUES (?, ?, ?, ?)",
+        (cursor.lastrowid, g.user["username"], apartment, now),
+    )
+    db.commit()
+    item = one("SELECT a.*, 1 AS signature_count, 1 AS signed FROM appeals a WHERE id=?", (cursor.lastrowid,))
+    return jsonify({"ok": True, "appeal": _appeal_json(item)}), 201
+
+
+@app.post("/api/access/appeals/<int:appeal_id>/join")
+@login_required
+def api_appeal_join(appeal_id: int):
+    appeal = one("SELECT * FROM appeals WHERE id=?", (appeal_id,))
+    if not appeal:
+        return jsonify({"error": "not found"}), 404
+    profile = _resident_record(g.user["username"])
+    db = get_db()
+    db.execute(
+        "INSERT OR IGNORE INTO appeal_signatures (appeal_id, username, apartment, created_at) VALUES (?, ?, ?, ?)",
+        (appeal_id, g.user["username"], profile.get("apartment") or "", time.time()),
+    )
+    db.execute("UPDATE appeals SET updated_at=? WHERE id=?", (time.time(), appeal_id))
+    db.commit()
+    count = one("SELECT COUNT(*) AS n FROM appeal_signatures WHERE appeal_id=?", (appeal_id,))["n"]
+    return jsonify({"ok": True, "signature_count": count, "signed": True})
+
+
+@app.post("/api/access/appeals/<int:appeal_id>/leave")
+@login_required
+def api_appeal_leave(appeal_id: int):
+    appeal = one("SELECT * FROM appeals WHERE id=?", (appeal_id,))
+    if not appeal:
+        return jsonify({"error": "not found"}), 404
+    if appeal.get("author_username") == g.user["username"]:
+        return jsonify({"error": "автор не может отозвать подпись"}), 400
+    db = get_db()
+    db.execute("DELETE FROM appeal_signatures WHERE appeal_id=? AND username=?", (appeal_id, g.user["username"]))
+    db.execute("UPDATE appeals SET updated_at=? WHERE id=?", (time.time(), appeal_id))
+    db.commit()
+    count = one("SELECT COUNT(*) AS n FROM appeal_signatures WHERE appeal_id=?", (appeal_id,))["n"]
+    return jsonify({"ok": True, "signature_count": count, "signed": False})
+
+
+@app.post("/api/access/appeals/<int:appeal_id>/status")
+@admin_required
+def api_appeal_status(appeal_id: int):
+    appeal = one("SELECT * FROM appeals WHERE id=?", (appeal_id,))
+    if not appeal:
+        return jsonify({"error": "not found"}), 404
+    data = request.get_json(silent=True) or {}
+    status = str(data.get("status") or "open")
+    if status not in ("open", "in_progress", "resolved"):
+        return jsonify({"error": "некорректный статус"}), 400
+    resolution = str(data.get("resolution") or "").strip()[:2000]
+    db = get_db()
+    db.execute(
+        "UPDATE appeals SET status=?, resolution=?, resolved_at=?, updated_at=? WHERE id=?",
+        (status, resolution, time.time() if status == "resolved" else None, time.time(), appeal_id),
+    )
+    db.commit()
+    item = one("SELECT a.*, (SELECT COUNT(*) FROM appeal_signatures s WHERE s.appeal_id=a.id) AS signature_count "
+               "FROM appeals a WHERE a.id=?", (appeal_id,))
+    return jsonify({"ok": True, "appeal": _appeal_json(item)})
+
+
+@app.get("/api/access/appeals/<int:appeal_id>/signatures")
+@admin_required
+def api_appeal_signatures(appeal_id: int):
+    items = rows("SELECT username, apartment, created_at FROM appeal_signatures WHERE appeal_id=? ORDER BY created_at",
+                 (appeal_id,))
+    return jsonify({"signatures": items})
 
 
 @app.get("/api/ptz/capabilities")
@@ -2012,6 +2624,7 @@ def settings():
         "viewer_ingest_token": get_ingest_token(),
         "streamer_url": get_streamer_url(),
         "streamer_token": get_streamer_token(),
+        "intercom_door_url": get_app_setting("intercom_door_url", ""),
     }
     return render_template(
         "settings.html", buildings=buildings, territories=territories, objects=objects,
@@ -2031,6 +2644,7 @@ def save_integration_settings():
     streamer_url = (request.form.get("streamer_url") or "").strip().rstrip("/")
     viewer_key = (request.form.get("viewer_ingest_token") or "").strip()
     streamer_key = (request.form.get("streamer_token") or "").strip()
+    intercom_door_url = (request.form.get("intercom_door_url") or "").strip()
     if viewer_url and not viewer_url.startswith(("http://", "https://")):
         viewer_url = "http://" + viewer_url
     if streamer_url and not streamer_url.startswith(("http://", "https://")):
@@ -2038,7 +2652,8 @@ def save_integration_settings():
     set_viewer_url(viewer_url)
     set_streamer_url(streamer_url)
     db = get_db()
-    for key, value in (("viewer_ingest_token", viewer_key), ("streamer_token", streamer_key)):
+    for key, value in (("viewer_ingest_token", viewer_key), ("streamer_token", streamer_key),
+                       ("intercom_door_url", intercom_door_url)):
         db.execute(
             "INSERT INTO settings (key, value) VALUES (?, ?) "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value",

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Гостевой пропуск — VHS-Security</title>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <style>
+    :root{--bg:#07141c;--panel:#0d222d;--line:#2a4152;--text:#e8f5f8;--muted:#8fa9b5;--cyan:#49c6d4}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--text);font-family:Arial,sans-serif;padding:20px}
+    .card{width:min(460px,100%);border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+    .kicker{color:var(--cyan);font-size:10px;letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+    h1{margin:4px 0 6px;font-size:27px}
+    p{color:var(--muted);font-size:12px;line-height:1.5}
+    label{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.04em;margin:16px 0 5px}
+    input{width:100%;box-sizing:border-box;background:#08151d;color:var(--text);border:1px solid #2e4657;border-radius:5px;padding:11px 12px;font:700 22px Consolas,monospace;letter-spacing:.14em;text-align:center;text-transform:uppercase}
+    .actions{display:flex;gap:8px;margin-top:14px}
+    button{flex:1;border:1px solid #3b6677;border-radius:5px;background:#12303d;color:var(--cyan);padding:10px;font:inherit;font-size:12px;cursor:pointer}
+    button.primary{background:var(--cyan);color:#04151b;border-color:var(--cyan)}
+    button:hover{opacity:.9}
+    #result{margin-top:16px;border-top:1px solid #243d4d;padding-top:14px;font-size:12px;line-height:1.5}
+    .ok{color:#8ee0b3}.bad{color:#ffb1b1}.warn{color:#e2c17c}
+    .code{font:700 24px Consolas,monospace;letter-spacing:.12em;color:var(--cyan);margin:6px 0}
+    .back{display:block;margin-top:16px;color:var(--muted);font-size:10px;text-align:center;text-decoration:none}
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="kicker">VHS-Security · доступ</div>
+  <h1>Гостевой пропуск</h1>
+  <p>Введите код, который вам передал житель. После прохода код может быть автоматически аннулирован.</p>
+  <label for="code">Код пропуска</label>
+  <input id="code" maxlength="16" autocomplete="one-time-code" placeholder="XXXXXXX">
+  <div class="actions">
+    <button type="button" id="verify">Проверить</button>
+    <button type="button" class="primary" id="use">Пройти</button>
+  </div>
+  <div id="result">Ожидание кода…</div>
+  <a class="back" href="/login">Вход для жителя / УК</a>
+</div>
+<script>
+(function(){
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function code() { return $('code').value.trim().toUpperCase(); }
+  function show(html) { $('result').innerHTML = html; }
+  function error(text) { show('<span class="bad">' + esc(text) + '</span>'); }
+
+  async function request(path, body) {
+    const response = await fetch(path, {
+      method: body ? 'POST' : 'GET',
+      credentials: 'same-origin',
+      headers: body ? {'Content-Type':'application/json', 'X-CSRF-Token':csrf} : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+    return data;
+  }
+
+  $('verify').onclick = async () => {
+    if (!code()) return error('Введите код');
+    try {
+      const data = await request('/api/access/passes/verify?code=' + encodeURIComponent(code()));
+      const labels = {active:'действует', scheduled:'ещё не начал действовать', expired:'истёк', used:'использован', revoked:'отозван'};
+      if (data.ok) show('<span class="ok">Пропуск ' + esc(labels[data.state] || data.state) + '</span><div class="code">' + esc(data.code) + '</div>Квартира: <b>' + esc(data.apartment) + '</b><br>Гость: ' + esc(data.visitor_name || '—') + '<br>Действует до: ' + esc(data.valid_until) + '<br>Осталось проходов: ' + esc(data.remaining_uses));
+      else show('<span class="' + (data.state === 'scheduled' ? 'warn' : 'bad') + '">Пропуск ' + esc(labels[data.state] || data.state) + '</span>');
+    } catch (e) { error(e.message); }
+  };
+
+  $('use').onclick = async () => {
+    if (!code()) return error('Введите код');
+    try {
+      const data = await request('/api/access/passes/use', {code:code()});
+      show('<span class="ok">Проход разрешён</span><div class="code">' + esc(code()) + '</div>' + (data.remaining_uses > 0 ? 'Осталось проходов: <b>' + esc(data.remaining_uses) + '</b>' : 'Пропуск использован полностью.'));
+    } catch (e) { error(e.message); }
+  };
+  $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('verify').click(); });
+})();
+</script>
+</body>
+</html>

@@ -36,6 +36,13 @@ class SecurityTests(unittest.TestCase):
         security.app.config.update(TESTING=True)
         with security.app.app_context():
             db = security.get_db()
+            db.execute("DELETE FROM guest_pass_uses")
+            db.execute("DELETE FROM access_log")
+            db.execute("DELETE FROM intercom_calls")
+            db.execute("DELETE FROM guest_passes")
+            db.execute("DELETE FROM appeal_signatures")
+            db.execute("DELETE FROM appeals")
+            db.execute("DELETE FROM resident_accounts")
             db.execute("DELETE FROM events")
             db.execute("DELETE FROM cameras")
             db.execute("DELETE FROM zones")
@@ -238,6 +245,72 @@ class SecurityTests(unittest.TestCase):
         with security.app.app_context():
             count = security.get_db().execute("SELECT COUNT(*) FROM events").fetchone()[0]
         self.assertEqual(count, 0)
+
+    def test_resident_intercom_and_access_log(self):
+        token = self.csrf()
+        headers = {"X-CSRF-Token": token}
+        profile = self.client.post(
+            "/api/access/profile", json={"apartment": "12"}, headers=headers
+        )
+        self.assertEqual(profile.status_code, 200)
+        created = self.client.post(
+            "/api/access/intercom/calls", json={"apartment": "12"}, headers=headers
+        )
+        self.assertEqual(created.status_code, 201)
+        call_id = created.get_json()["call"]["id"]
+        self.assertEqual(self.client.post(
+            f"/api/access/intercom/calls/{call_id}/answer", json={}, headers=headers
+        ).status_code, 200)
+        opened = self.client.post(
+            f"/api/access/intercom/calls/{call_id}/open", json={}, headers=headers
+        )
+        self.assertEqual(opened.status_code, 200)
+        log = self.client.get("/api/access/log").get_json()["entries"]
+        self.assertTrue(any(item["action"] == "door_open" for item in log))
+
+    def test_guest_pass_lifecycle(self):
+        token = self.csrf()
+        headers = {"X-CSRF-Token": token}
+        self.client.post("/api/access/profile", json={"apartment": "12"}, headers=headers)
+        created = self.client.post(
+            "/api/access/passes",
+            json={"visitor_name": "Курьер", "valid_minutes": 10, "max_uses": 1},
+            headers=headers,
+        )
+        self.assertEqual(created.status_code, 201)
+        code = created.get_json()["pass"]["code"]
+        verified = self.client.get(f"/api/access/passes/verify?code={code}")
+        self.assertTrue(verified.get_json()["ok"])
+        used = self.client.post("/api/access/passes/use", json={"code": code}, headers=headers)
+        self.assertTrue(used.get_json()["ok"])
+        again = self.client.get(f"/api/access/passes/verify?code={code}")
+        self.assertFalse(again.get_json()["ok"])
+
+    def test_collective_appeal_signature_count(self):
+        token = self.csrf()
+        headers = {"X-CSRF-Token": token}
+        self.client.post("/api/access/profile", json={"apartment": "12"}, headers=headers)
+        created = self.client.post(
+            "/api/access/appeals",
+            json={"title": "Протечка", "body": "Подвал", "category": "repair"},
+            headers=headers,
+        )
+        self.assertEqual(created.status_code, 201)
+        appeal_id = created.get_json()["appeal"]["id"]
+        with security.app.app_context():
+            db = security.get_db()
+            db.execute(
+                "INSERT INTO resident_accounts (username, apartment, created_at) VALUES (?, ?, ?)",
+                ("neighbor", "13", 0),
+            )
+            db.execute(
+                "INSERT INTO appeal_signatures (appeal_id, username, apartment, created_at) VALUES (?, ?, ?, ?)",
+                (appeal_id, "neighbor", "13", 0),
+            )
+            db.commit()
+        items = self.client.get("/api/access/appeals").get_json()["appeals"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["signature_count"], 2)
 
     def test_csrf_required(self):
         response = self.client.post("/api/cameras", json={"camera_ref": "x"})

@@ -17,6 +17,7 @@
     <a href="{{ url_for('index') }}">Карта</a>
     <a href="{{ url_for('mosaic_page') }}">Мозаика</a>
     <a href="{{ url_for('security_archive_page') }}">Архив</a>
+    <a href="{{ url_for('resident_page') }}">Житель</a>
     {% if user and user.role == 'admin' %}<a href="{{ url_for('map_setup_page') }}">Настройка карт</a>{% endif %}
     {% if user and user.role == 'admin' %}<a href="{{ url_for('automation_page') }}">Автоматизация</a>{% endif %}
     {% if user and user.role == 'admin' %}<a href="{{ url_for('settings') }}">Настройки</a>{% endif %}
@@ -38,7 +39,7 @@
   </div>
   <nav><a href="{{ url_for('about') }}">О программе</a><a href="{{ url_for('system_page') }}">Система</a></nav>
 </footer>
-<script>window.CSRF_TOKEN = {{ csrf_token()|tojson }}; window.USER_ROLE = {{ (user.role if user else 'viewer')|tojson }};</script>
+<script>window.CSRF_TOKEN = {{ csrf_token()|tojson }}; window.USER_ROLE = {{ (user.role if user else 'viewer')|tojson }}; window.USER_NAME = {{ (user.username if user else '')|tojson }};</script>
 <script>
 (function () {
   const monitor = document.getElementById('security-monitor');

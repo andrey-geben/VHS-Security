@@ -48,6 +48,9 @@
           <label>Ключ Streamer
             <input name="streamer_token" value="{{ integration.streamer_token }}" type="password" autocomplete="new-password" placeholder="X-VHS-Key Streamer">
           </label>
+          <label style="grid-column:1/-1">URL открытия двери домофона
+            <input name="intercom_door_url" value="{{ integration.intercom_door_url }}" placeholder="http://192.168.1.60/door/open">
+          </label>
         </div>
         <div style="margin-top:10px"><button class="ghost" type="submit">Сохранить интеграцию</button></div>
       </form>

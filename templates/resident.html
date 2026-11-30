@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+{% block title %}Житель — VHS-Security{% endblock %}
+{% block content %}
+<style>
+  .resident-page{max-width:1500px;margin:0 auto;display:grid;gap:14px}
+  .resident-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .resident-head h1{margin:3px 0 0;font-size:26px}
+  .resident-head p{margin:6px 0 0;color:var(--muted);font-size:11px;max-width:820px}
+  .resident-badge{border:1px solid #2e4657;background:#0d1b25;border-radius:6px;padding:7px 10px;color:var(--muted);font-size:10px;white-space:nowrap}
+  .resident-badge b{color:var(--cyan)}
+  .resident-tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .resident-tab{border:1px solid #2e4657;background:#0d1b25;color:var(--muted);border-radius:5px;padding:7px 13px;cursor:pointer;font-size:11px}
+  .resident-tab.active{border-color:var(--cyan);color:#dffaff;background:#12303d}
+  .resident-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(330px,.85fr);gap:14px;align-items:start}
+  .resident-card{border:1px solid #2a4152;background:#0b1b24;border-radius:8px;padding:13px;min-width:0}
+  .resident-card h2{margin:0 0 3px;font-size:15px}
+  .resident-card .hint{margin:0 0 11px;color:var(--muted);font-size:10px;line-height:1.45}
+  .resident-list{display:grid;gap:8px}
+  .resident-item{border:1px solid #243d4d;background:#0d222d;border-radius:6px;padding:10px}
+  .resident-item-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .resident-item-head b{font-size:13px}
+  .resident-item .meta{color:var(--muted);font-size:10px;line-height:1.45;margin-top:4px;overflow-wrap:anywhere}
+  .resident-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+  .resident-actions button{padding:4px 9px!important;font-size:9px!important}
+  .call-video{margin-top:8px;background:#03090d;border:1px solid #1d3340;border-radius:4px;min-height:150px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:10px;overflow:hidden}
+  .call-video video{display:block;width:100%;max-height:280px}
+  .resident-form{display:grid;gap:8px}
+  .resident-form .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .resident-form label{display:grid;gap:3px;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.04em}
+  .resident-form input,.resident-form select,.resident-form textarea{width:100%;box-sizing:border-box;background:#08151d;color:var(--text);border:1px solid #2e4657;border-radius:4px;padding:6px 7px;font:inherit;font-size:11px}
+  .resident-form textarea{min-height:62px;resize:vertical}
+  .resident-form .full{grid-column:1/-1}
+  .resident-form .actions{display:flex;align-items:center;gap:7px;margin-top:2px}
+  .resident-status{font-size:10px;color:var(--muted)}
+  .pass-code{font:700 21px Consolas,monospace;letter-spacing:.14em;color:var(--cyan);cursor:pointer}
+  .pill{display:inline-flex;padding:2px 7px;border-radius:10px;border:1px solid #2e4657;font-size:9px;color:var(--muted)}
+  .pill.ok{border-color:#2f6b4f;color:#8ee0b3;background:#0d2a20}
+  .pill.warn{border-color:#6b5730;color:#e2c17c;background:#2a2110}
+  .pill.bad{border-color:#6b3038;color:#ffb1b1;background:#2a1115}
+  .log-table{width:100%;border-collapse:collapse;font-size:10px}
+  .log-table th{background:#081820;color:var(--muted);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.05em;padding:7px;border-bottom:1px solid #213b4b;white-space:nowrap}
+  .log-table td{padding:7px;border-bottom:1px solid #1b3543;vertical-align:top}
+  .log-table tr:last-child td{border-bottom:0}
+  .empty{padding:28px;text-align:center;color:var(--muted);font-size:11px}
+  [hidden]{display:none!important}
+  @media(max-width:1050px){.resident-grid{grid-template-columns:1fr}}
+  @media(max-width:620px){.resident-form .row{grid-template-columns:1fr}}
+</style>
+
+<div class="resident-page">
+  <div class="resident-head">
+    <div>
+      <div class="kicker">Дом · доступ · сообщество</div>
+      <h1>Житель</h1>
+      <p>Домофон, гостевые пропуска и коллективные обращения. Для УК доступны все квартиры и подписи.</p>
+    </div>
+    <div class="resident-badge" id="profile-badge">Квартира: <b>—</b></div>
+  </div>
+
+  <div class="resident-tabs">
+    <button type="button" class="resident-tab active" data-tab="intercom">Домофон</button>
+    <button type="button" class="resident-tab" data-tab="passes">Пропуска</button>
+    <button type="button" class="resident-tab" data-tab="appeals">Обращения</button>
+    <button type="button" class="resident-tab" data-tab="log">Журнал доступа</button>
+  </div>
+
+  <section data-panel="intercom">
+    <div class="resident-grid">
+      <div class="resident-card">
+        <h2>Домофон</h2>
+        <p class="hint">Входящие вызовы. Ответьте, посмотрите видео и откройте дверь удалённо.</p>
+        <div class="resident-list" id="calls"><p class="muted">Загрузка…</p></div>
+      </div>
+      <div class="resident-card">
+        <h2>Профиль жителя</h2>
+        <p class="hint">Квартира используется для вызовов, пропусков и обращений.</p>
+        <form class="resident-form" id="profile-form">
+          <div class="row">
+            <label>Квартира<input id="p-apartment" placeholder="12"></label>
+            <label>Телефон<input id="p-phone" placeholder="+7 ..."></label>
+          </div>
+          <div class="actions"><button type="submit" class="primary">Сохранить профиль</button><span class="resident-status" id="profile-status"></span></div>
+        </form>
+        <div id="uk-test" hidden style="margin-top:14px;border-top:1px solid #243d4d;padding-top:12px">
+          <h2 style="font-size:13px">Тестовый вызов</h2>
+          <p class="hint">Для проверки домофона: создаёт входящий вызов на квартиру.</p>
+          <form class="resident-form" id="test-call-form">
+            <div class="row">
+              <label>Квартира<input id="test-apartment" placeholder="12"></label>
+              <label>Камера<select id="test-camera"><option value="">без видео</option></select></label>
+            </div>
+            <div class="actions"><button type="submit" class="ghost">Создать вызов</button><span class="resident-status" id="test-status"></span></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-panel="passes" hidden>
+    <div class="resident-grid">
+      <div class="resident-card">
+        <h2>Гостевые пропуска</h2>
+        <p class="hint">Код действует ограниченное время и автоматически аннулируется после истечения срока или использования.</p>
+        <div class="resident-list" id="passes"><p class="muted">Загрузка…</p></div>
+      </div>
+      <div class="resident-card">
+        <h2>Новый пропуск</h2>
+        <p class="hint">Создайте временный код для курьера или гостя.</p>
+        <form class="resident-form" id="pass-form">
+          <label>Кто приходит<input id="pass-visitor" placeholder="Курьер / гость"></label>
+          <div class="row">
+            <label>Действует, минут<input id="pass-minutes" type="number" min="1" max="10080" value="60"></label>
+            <label>Проходов<input id="pass-max" type="number" min="1" max="1000" value="1"></label>
+          </div>
+          <label id="pass-apartment-wrap" hidden>Квартира<input id="pass-apartment" placeholder="12"></label>
+          <div class="actions"><button type="submit" class="primary">Создать код</button><span class="resident-status" id="pass-status"></span></div>
+        </form>
+        <p class="hint" style="margin-top:12px">Проверка кода: <a href="/pass" target="_blank">открыть страницу прохода</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section data-panel="appeals" hidden>
+    <div class="resident-grid">
+      <div class="resident-card">
+        <h2>Коллективные обращения</h2>
+        <p class="hint">Присоединяйтесь к обращению соседа. УК видит одно обращение и общее число подписавших.</p>
+        <div class="resident-list" id="appeals"><p class="muted">Загрузка…</p></div>
+      </div>
+      <div class="resident-card">
+        <h2>Новое обращение</h2>
+        <p class="hint">Опишите проблему — соседи смогут подписать её одним нажатием.</p>
+        <form class="resident-form" id="appeal-form">
+          <label>Тема<input id="appeal-title" required placeholder="Протечка в подъезде"></label>
+          <label>Категория<select id="appeal-category"><option value="repair">Ремонт</option><option value="cleaning">Уборка</option><option value="security">Безопасность</option><option value="other">Другое</option></select></label>
+          <label>Описание<textarea id="appeal-body" placeholder="Что произошло и где"></textarea></label>
+          <div class="actions"><button type="submit" class="primary">Создать обращение</button><span class="resident-status" id="appeal-status"></span></div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section data-panel="log" hidden>
+    <div class="resident-card">
+      <h2>Журнал доступа</h2>
+      <p class="hint">Вызовы, открытие двери и проходы по гостевым кодам.</p>
+      <div style="overflow:auto">
+        <table class="log-table"><thead><tr><th>Время</th><th>Квартира</th><th>Действие</th><th>Источник</th><th>Детали</th></tr></thead><tbody id="log-rows"><tr><td colspan="5" class="empty">Загрузка…</td></tr></tbody></table>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/whep-player.js') }}"></script>
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const csrf = window.CSRF_TOKEN || '';
+  const CAT_RU = {plate:'номера', person:'люди', vehicle:'машины', animal:'животные', object:'объекты', continuous:'непрерывно'};
+  const PASS_RU = {active:'действует', scheduled:'ожидает', expired:'истёк', used:'использован', revoked:'отозван'};
+  const APPEAL_RU = {open:'Открыто', in_progress:'В работе', resolved:'Решено'};
+  let profile = {};
+  let calls = [];
+  let passes = [];
+  let appeals = [];
+  let callSignature = '';
+  const callPlayers = new Map();
+
+  async function api(url, options = {}) {
+    const response = await fetch(url, {credentials:'same-origin', headers:{'X-CSRF-Token':csrf, ...(options.headers||{})}, ...options});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+    return data;
+  }
+  function setStatus(id, text, error) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.color = error ? '#ff9aa2' : '';
+  }
+
+  async function loadProfile() {
+    const data = await api('/api/access/profile');
+    profile = data.profile || {};
+    const badge = $('#profile-badge');
+    if (badge) badge.innerHTML = 'Квартира: <b>' + esc(profile.apartment || 'не указана') + '</b>' + (profile.phone ? ' · ' + esc(profile.phone) : '');
+    $('#p-apartment').value = profile.apartment || '';
+    $('#p-phone').value = profile.phone || '';
+    const uk = document.body.dataset.role === 'admin';
+    $('#uk-test').hidden = !uk;
+    $('#pass-apartment-wrap').hidden = !uk;
+    if (uk) $('#test-apartment').value = profile.apartment || '';
+  }
+
+  async function loadCalls() {
+    const data = await api('/api/access/intercom');
+    calls = data.calls || [];
+    const sig = calls.map(c => `${c.id}:${c.status}:${c.door_opened ? 1 : 0}`).join('|');
+    if (sig !== callSignature) {
+      callSignature = sig;
+      renderCalls();
+    }
+  }
+
+  function closeCallPlayers() {
+    for (const player of callPlayers.values()) { try { player.close(); } catch (e) {} }
+    callPlayers.clear();
+  }
+
+  function renderCalls() {
+    closeCallPlayers();
+    const root = $('#calls');
+    if (!calls.length) { root.innerHTML = '<p class="muted">Входящих вызовов нет.</p>'; return; }
+    root.innerHTML = calls.map(call => {
+      const active = ['ringing','answered','opened'].includes(call.status);
+      const state = call.status === 'ringing' ? 'входящий' : call.status === 'opened' ? 'дверь открыта' : call.status === 'answered' ? 'идёт разговор' : 'завершён';
+      return '<div class="resident-item" data-call="' + call.id + '">' +
+        '<div class="resident-item-head"><b>Квартира ' + esc(call.apartment || '—') + '</b><span class="pill ' + (active ? 'ok' : '') + '">' + esc(state) + '</span></div>' +
+        '<div class="meta">' + esc(call.created_iso || '') + ' · камера: ' + esc(call.camera_name || '—') + '</div>' +
+        (active && call.stream_url ? '<div class="call-video" id="call-video-' + call.id + '"><video autoplay muted playsinline></video><span class="muted">подключение видео…</span></div>' : '') +
+        '<div class="resident-actions">' +
+          (call.status === 'ringing' ? '<button type="button" class="primary" data-answer="' + call.id + '">Ответить</button>' : '') +
+          (active ? '<button type="button" class="ghost" data-open="' + call.id + '">Открыть дверь</button>' : '') +
+          (active ? '<button type="button" class="ghost" data-end="' + call.id + '">Завершить</button>' : '') +
+        '</div></div>';
+    }).join('');
+    root.querySelectorAll('[data-answer]').forEach(b => b.onclick = () => callAction(b.dataset.answer, 'answer'));
+    root.querySelectorAll('[data-open]').forEach(b => b.onclick = () => callAction(b.dataset.open, 'open'));
+    root.querySelectorAll('[data-end]').forEach(b => b.onclick = () => callAction(b.dataset.end, 'end'));
+    for (const call of calls) {
+      if (['ringing','answered','opened'].includes(call.status) && call.stream_url && window.VHSWhep) {
+        const box = document.getElementById('call-video-' + call.id);
+        const video = box?.querySelector('video');
+        if (!video) continue;
+        window.VHSWhep.connect(video, call.stream_url, {onState(status){ if (status === 'playing') { const hint = box.querySelector('span'); if (hint) hint.remove(); } }})
+          .then(player => callPlayers.set(call.id, player))
+          .catch(() => {});
+      }
+    }
+  }
+
+  async function callAction(id, action) {
+    try {
+      await api('/api/access/intercom/calls/' + id + '/' + action, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+      await loadCalls(); await loadLog();
+    } catch (e) { alert('Ошибка: ' + e.message); }
+  }
+
+  async function loadPasses() {
+    const data = await api('/api/access/passes');
+    passes = data.passes || [];
+    renderPasses();
+  }
+  function renderPasses() {
+    const root = $('#passes');
+    if (!passes.length) { root.innerHTML = '<p class="muted">Пропусков пока нет.</p>'; return; }
+    root.innerHTML = passes.map(p => {
+      const cls = p.state === 'active' ? 'ok' : p.state === 'scheduled' ? 'warn' : 'bad';
+      return '<div class="resident-item"><div class="resident-item-head"><b class="pass-code" data-copy="' + esc(p.code) + '" title="Скопировать">' + esc(p.code) + '</b><span class="pill ' + cls + '">' + esc(PASS_RU[p.state] || p.state) + '</span></div>' +
+        '<div class="meta">' + esc(p.visitor_name || 'без имени') + ' · кв. ' + esc(p.apartment) + ' · до ' + esc(p.valid_until_iso) + ' · использований ' + esc(p.used_count) + '/' + esc(p.max_uses) + '</div>' +
+        '<div class="resident-actions"><button type="button" class="ghost" data-copy="' + esc(p.code) + '">Копировать</button>' +
+        (p.state === 'active' || p.state === 'scheduled' ? '<button type="button" class="ghost danger" data-revoke="' + p.id + '">Отозвать</button>' : '') + '</div></div>';
+    }).join('');
+    root.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); setStatus('pass-status', 'Код скопирован'); } catch (e) { setStatus('pass-status', b.dataset.copy); } });
+    root.querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => { if (!confirm('Отозвать пропуск?')) return; await api('/api/access/passes/' + b.dataset.revoke + '/revoke', {method:'POST', body:'{}', headers:{'Content-Type':'application/json'}}); await loadPasses(); await loadLog(); });
+  }
+
+  async function loadAppeals() {
+    const data = await api('/api/access/appeals');
+    appeals = data.appeals || [];
+    renderAppeals();
+  }
+  function renderAppeals() {
+    const root = $('#appeals');
+    if (!appeals.length) { root.innerHTML = '<p class="muted">Обращений пока нет.</p>'; return; }
+    const uk = document.body.dataset.role === 'admin';
+    root.innerHTML = appeals.map(a => {
+      const cls = a.status === 'resolved' ? 'ok' : a.status === 'in_progress' ? 'warn' : '';
+      return '<div class="resident-item"><div class="resident-item-head"><b>' + esc(a.title) + '</b><span class="pill ' + cls + '">' + esc(APPEAL_RU[a.status] || a.status) + '</span></div>' +
+        '<div class="meta">кв. ' + esc(a.apartment || '—') + ' · ' + esc(a.created_iso) + ' · подписали: <b>' + esc(a.signature_count) + '</b></div>' +
+        (a.body ? '<div class="meta">' + esc(a.body) + '</div>' : '') +
+        '<div class="resident-actions">' +
+        (a.signed ? (a.author_username === (window.USER_NAME || '') ? '<span class="muted">ваше обращение</span>' : '<button type="button" class="ghost" data-leave="' + a.id + '">Отписаться</button>') : '<button type="button" class="primary" data-join="' + a.id + '">Подписать</button>') +
+        (uk ? '<button type="button" class="ghost" data-status="' + a.id + '" data-next="in_progress">В работу</button><button type="button" class="ghost" data-status="' + a.id + '" data-next="resolved">Решено</button>' : '') +
+        '</div></div>';
+    }).join('');
+    root.querySelectorAll('[data-join]').forEach(b => b.onclick = async () => { await api('/api/access/appeals/' + b.dataset.join + '/join', {method:'POST', body:'{}', headers:{'Content-Type':'application/json'}}); await loadAppeals(); });
+    root.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => { await api('/api/access/appeals/' + b.dataset.leave + '/leave', {method:'POST', body:'{}', headers:{'Content-Type':'application/json'}}); await loadAppeals(); });
+    root.querySelectorAll('[data-status]').forEach(b => b.onclick = async () => { await api('/api/access/appeals/' + b.dataset.status + '/status', {method:'POST', body:JSON.stringify({status:b.dataset.next}), headers:{'Content-Type':'application/json'}}); await loadAppeals(); });
+  }
+
+  async function loadLog() {
+    const data = await api('/api/access/log');
+    const entries = data.entries || [];
+    $('#log-rows').innerHTML = entries.length ? entries.map(e => '<tr><td>' + esc(e.iso || '') + '</td><td>' + esc(e.apartment || '—') + '</td><td>' + esc(e.action) + '</td><td>' + esc(e.source || '') + '</td><td>' + esc(e.detail || '') + '</td></tr>').join('') : '<tr><td colspan="5" class="empty">Записей нет.</td></tr>';
+  }
+
+  document.querySelectorAll('.resident-tab').forEach(tab => tab.onclick = () => {
+    document.querySelectorAll('.resident-tab').forEach(t => t.classList.toggle('active', t === tab));
+    document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== tab.dataset.tab);
+    if (tab.dataset.tab === 'log') loadLog();
+  });
+
+  $('#profile-form').onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      await api('/api/access/profile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({apartment:$('#p-apartment').value, phone:$('#p-phone').value})});
+      await loadProfile(); setStatus('profile-status', 'Сохранено');
+    } catch (e) { setStatus('profile-status', e.message, true); }
+  };
+
+  $('#pass-form').onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      const result = await api('/api/access/passes', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+        visitor_name:$('#pass-visitor').value, valid_minutes:$('#pass-minutes').value,
+        max_uses:$('#pass-max').value, apartment:$('#pass-apartment').value,
+      })});
+      setStatus('pass-status', 'Создан код ' + result.pass.code);
+      await loadPasses(); await loadLog();
+    } catch (e) { setStatus('pass-status', e.message, true); }
+  };
+
+  $('#appeal-form').onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      await api('/api/access/appeals', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+        title:$('#appeal-title').value, body:$('#appeal-body').value, category:$('#appeal-category').value,
+      })});
+      $('#appeal-title').value = ''; $('#appeal-body').value = '';
+      setStatus('appeal-status', 'Обращение создано'); await loadAppeals();
+    } catch (e) { setStatus('appeal-status', e.message, true); }
+  };
+
+  $('#test-call-form').onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      await api('/api/access/intercom/calls', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+        apartment:$('#test-apartment').value, camera_id:$('#test-camera').value || null,
+      })});
+      setStatus('test-status', 'Вызов создан'); await loadCalls();
+    } catch (e) { setStatus('test-status', e.message, true); }
+  };
+
+  async function loadCameras() {
+    try {
+      const data = await api('/api/mosaic');
+      (data.cameras || []).forEach(c => {
+        const o = document.createElement('option');
+        o.value = c.id;
+        o.textContent = (c.name || c.camera_ref || c.id) + ' (' + (c.camera_ref || c.id) + ')';
+        $('#test-camera').appendChild(o);
+      });
+    } catch (e) {}
+  }
+
+  (async function init() {
+    await loadProfile();
+    await loadCameras();
+    await Promise.all([loadCalls(), loadPasses(), loadAppeals(), loadLog()]);
+    setInterval(loadCalls, 5000);
+  })().catch(e => { $('#calls').innerHTML = '<p class="muted">Ошибка: ' + esc(e.message) + '</p>'; });
+})();
+</script>
+{% endblock %}

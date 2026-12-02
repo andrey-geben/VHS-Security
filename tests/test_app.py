@@ -105,11 +105,18 @@ class SecurityTests(unittest.TestCase):
     def test_sync_from_streamer(self):
         token = self.csrf()
         def fake_get(url, **kwargs):
-            if url.endswith("/api/integration/state"):
+            if url.endswith("/api/cameras"):
+                return FakeResponse([{"id": "cam-01", "name": "Вход"}])
+            if url.endswith("/api/integration/cameras"):
                 return FakeResponse({
-                    "cameras": [{"id": "cam-01", "name": "Вход", "streams": []}],
-                    "events": [],
+                    "cameras": [{
+                        "camera_id": "cam-01",
+                        "name": "Вход",
+                        "webrtc_url": "http://streamer.test:8889/__raw_cam-01/",
+                    }],
                 })
+            if url.endswith("/api/integration/state"):
+                return FakeResponse({"cameras": [], "events": []})
             return FakeResponse({"events": []})
         floor_id = self.client.get("/api/state").get_json()["floor"]["id"]
         with patch.object(security.requests, "get", side_effect=fake_get):
@@ -126,6 +133,8 @@ class SecurityTests(unittest.TestCase):
             db.commit()
         state = self.client.get("/api/state").get_json()
         self.assertEqual(state["floor"]["cameras"][0]["camera_ref"], "cam-01")
+        self.assertEqual(state["floor"]["cameras"][0]["stream_url"],
+                         "http://streamer.test:8889/__raw_cam-01/")
         self.assertEqual(state["floor"]["events"], [])
 
     def test_stale_streamer_camera_removed(self):
@@ -139,11 +148,18 @@ class SecurityTests(unittest.TestCase):
             db.commit()
         token = self.csrf()
         def fake_get(url, **kwargs):
-            if url.endswith("/api/integration/state"):
+            if url.endswith("/api/cameras"):
+                return FakeResponse([{"id": "cam-01", "name": "Вход"}])
+            if url.endswith("/api/integration/cameras"):
                 return FakeResponse({
-                    "cameras": [{"id": "cam-01", "name": "Вход", "streams": []}],
-                    "events": [],
+                    "cameras": [{
+                        "camera_id": "cam-01",
+                        "name": "Вход",
+                        "webrtc_url": "http://streamer.test:8889/__raw_cam-01/",
+                    }],
                 })
+            if url.endswith("/api/integration/state"):
+                return FakeResponse({"cameras": [], "events": []})
             return FakeResponse({"events": []})
         floor_id = self.client.get("/api/state").get_json()["floor"]["id"]
         with patch.object(security.requests, "get", side_effect=fake_get):
@@ -155,6 +171,107 @@ class SecurityTests(unittest.TestCase):
         with security.app.app_context():
             gone = security.one("SELECT id FROM cameras WHERE camera_ref='gone-camera'")
         self.assertIsNone(gone)
+
+    def test_event_journal_both_sources(self):
+        with security.app.app_context():
+            floor_id = security._default_floor_id()
+            security._camera_for_ref(
+                "cam-both", "Одна камера", security.get_streamer_url(), floor_id
+            )
+
+            def fake_get(url, **kwargs):
+                if url.endswith("/api/events"):
+                    return FakeResponse({
+                        "events": [{
+                            "id": 1,
+                            "camera_id": "cam-both",
+                            "topic": "motion",
+                            "topic_short": "Движение",
+                            "ts": 1700000000,
+                        }],
+                    })
+                if url.endswith("/api/integration/state"):
+                    return FakeResponse({
+                        "cameras": [],
+                        "events": [{
+                            "camera_id": "cam-both",
+                            "camera_name": "Одна камера",
+                            "category": "person",
+                            "label": "person",
+                            "confidence": 0.9,
+                            "ts": 1700000000,
+                        }],
+                    })
+                return FakeResponse({})
+
+            with patch.object(security.requests, "get", side_effect=fake_get):
+                streamer_events, viewer_events, source, error, warning = \
+                    security.sync_event_journal(floor_id)
+
+            self.assertEqual((streamer_events, viewer_events, source, error), (1, 1, "both", ""))
+            self.assertEqual(warning, "")
+            sources = [row["source"] for row in security.rows("SELECT source FROM events")]
+            self.assertEqual(sorted(sources), ["streamer", "viewer"])
+
+    def test_event_journal_falls_back_to_streamer(self):
+        with security.app.app_context():
+            floor_id = security._default_floor_id()
+
+            def fake_get(url, **kwargs):
+                if url.endswith("/api/events"):
+                    return FakeResponse({
+                        "events": [{
+                            "id": 2,
+                            "camera_id": "cam-fallback",
+                            "topic": "motion",
+                            "topic_short": "Движение",
+                            "ts": 1700000100,
+                        }],
+                    })
+                raise RuntimeError("viewer offline")
+
+            with patch.object(security.requests, "get", side_effect=fake_get):
+                streamer_events, viewer_events, source, error, warning = \
+                    security.sync_event_journal(floor_id)
+
+            self.assertEqual(streamer_events, 1)
+            self.assertEqual(viewer_events, 0)
+            self.assertEqual(source, "streamer")
+            self.assertEqual(error, "")
+            self.assertIn("viewer offline", warning)
+
+    def test_event_dedup_within_source_only(self):
+        with security.app.app_context():
+            floor_id = security._default_floor_id()
+            cam = security._camera_for_ref(
+                "cam-dedup", "Дедуп", security.get_streamer_url(), floor_id
+            )
+            first = security._insert_event(
+                cam["id"], "streamer", "s-1", "motion", "Движение", 1700000200
+            )
+            second = security._insert_event(
+                cam["id"], "streamer", "s-2", "motion", "Движение", 1700000200.4
+            )
+            viewer = security._insert_event(
+                cam["id"], "viewer", "v-1", "person", "Движение", 1700000200
+            )
+            self.assertEqual(first, second)
+            self.assertNotEqual(first, viewer)
+            count = security.one(
+                "SELECT COUNT(*) AS n FROM events WHERE camera_id=?", (cam["id"],)
+            )["n"]
+            self.assertEqual(count, 2)
+
+    def test_camera_ref_compatibility_by_name(self):
+        with security.app.app_context():
+            floor_id = security._default_floor_id()
+            streamer_cam = security._camera_for_ref(
+                "v4l2_1", "Вход", security.get_streamer_url(), floor_id
+            )
+            viewer_cam = security._camera_for_ref(
+                "usb_entry", "Вход", security.get_viewer_url(), floor_id
+            )
+            self.assertEqual(streamer_cam["id"], viewer_cam["id"])
 
     def test_zone_schedule_effective_state(self):
         from datetime import datetime

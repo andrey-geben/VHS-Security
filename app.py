@@ -769,6 +769,16 @@ def _camera_for_ref(camera_ref: str, name: str, source_url: str, floor_id: int):
         )
         if cam:
             return cam
+    # Совместимость Streamer/Viewer: у одного и того же устройства могут
+    # быть разные ref, но одинаковое имя. Не создаём камеру-двойник.
+    if name:
+        cam = one(
+            "SELECT * FROM cameras WHERE lower(trim(name))=lower(trim(?)) "
+            "AND floor_id=? ORDER BY (stream_url != '') DESC, id LIMIT 1",
+            (name, floor_id),
+        )
+        if cam:
+            return cam
     get_db().execute(
         "INSERT INTO cameras (camera_ref, source_url, name, floor_id, placed) VALUES (?, ?, ?, ?, 0)",
         (camera_ref, source_url, name or camera_ref, floor_id),
@@ -926,6 +936,26 @@ def _insert_event(
     camera_id, source, external_key, event_type, title, ts, severity="info",
     description="", plate="", snapshot_url="", metadata=None,
 ):
+    # Дедупликация только внутри одного источника. Событие Viewer и
+    # событие Streamer о том же моменте — это два разных журнала, их
+    # нельзя схлопывать.
+    if camera_id is not None:
+        ts_value = float(ts or time.time())
+        existing = one(
+            "SELECT id, snapshot_url FROM events "
+            "WHERE source=? AND camera_id=? AND event_type=? AND title=? "
+            "AND plate=? AND ABS(ts-?) < 1.5 ORDER BY id LIMIT 1",
+            (source, camera_id, event_type, title, plate or "", ts_value),
+        )
+        if existing:
+            if snapshot_url and not existing.get("snapshot_url"):
+                get_db().execute(
+                    "UPDATE events SET snapshot_url=? WHERE id=?",
+                    (snapshot_url, existing["id"]),
+                )
+                get_db().commit()
+            return existing["id"]
+
     cursor = get_db().execute(
         """INSERT OR IGNORE INTO events
            (camera_id, source, external_key, event_type, severity, title,
@@ -1241,6 +1271,39 @@ def merge_duplicate_cameras():
             db.execute("UPDATE alarms SET camera_id=? WHERE camera_id=?", (keeper["id"], camera["id"]))
             db.execute("DELETE FROM cameras WHERE id=?", (camera["id"],))
             removed += 1
+
+    # Отдельно склеиваем пары Viewer/Streamer с одинаковым именем, но
+    # разными camera_ref (например, usb_enter и v4l2_3).
+    streamer_url = get_streamer_url()
+    viewer_url = get_viewer_url()
+    by_name = {}
+    for camera in rows("SELECT * FROM cameras ORDER BY id"):
+        name = str(camera.get("name") or "").strip().casefold()
+        if not name:
+            continue
+        by_name.setdefault((camera.get("floor_id"), name), []).append(camera)
+    for cams in by_name.values():
+        if len(cams) < 2:
+            continue
+        sources = {str(c.get("source_url") or "") for c in cams}
+        if not (streamer_url in sources and viewer_url in sources):
+            continue
+        keeper = next(
+            (c for c in cams if c.get("source_url") == streamer_url and c.get("stream_url")),
+            None,
+        ) or next(
+            (c for c in cams if c.get("source_url") == streamer_url),
+            None,
+        ) or cams[0]
+        for camera in cams:
+            if camera["id"] == keeper["id"]:
+                continue
+            db.execute("UPDATE events SET camera_id=? WHERE camera_id=?", (keeper["id"], camera["id"]))
+            db.execute("UPDATE alarms SET camera_id=? WHERE camera_id=?", (keeper["id"], camera["id"]))
+            db.execute("DELETE FROM cameras WHERE id=?", (camera["id"],))
+            removed += 1
+        if removed:
+            db.commit()
     if removed:
         db.commit()
     return removed

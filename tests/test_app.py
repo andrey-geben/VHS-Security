@@ -76,6 +76,10 @@ class SecurityTests(unittest.TestCase):
     def test_map_and_settings(self):
         self.assertEqual(self.client.get("/").status_code, 200)
         self.assertEqual(self.client.get("/settings").status_code, 200)
+        self.assertEqual(self.client.get("/settings?tab=map").status_code, 200)
+        redirect = self.client.get("/map-setup")
+        self.assertEqual(redirect.status_code, 302)
+        self.assertIn("/settings?tab=map", redirect.headers["Location"])
         state = self.client.get("/api/state")
         self.assertEqual(state.status_code, 200)
         payload = state.get_json()

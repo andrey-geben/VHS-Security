@@ -2769,6 +2769,13 @@ def api_floor_walls(floor_id: int):
 @app.route("/settings")
 @admin_required
 def settings():
+    if request.args.get("tab") == "map":
+        return render_template(
+            "map_setup.html",
+            active_tab="map",
+            geo_provider=get_app_setting("geo_map_provider", GEO_MAP_PROVIDER),
+            yandex_key=get_app_setting("yandex_maps_api_key", YANDEX_MAPS_API_KEY),
+        )
     buildings = rows("SELECT * FROM buildings ORDER BY id")
     territories = [b for b in buildings if b.get("kind") == "territory"]
     objects = [b for b in buildings if b.get("kind") != "territory"]
@@ -2818,6 +2825,7 @@ def settings():
         current_year=time.localtime().tm_year,
         geo_provider=geo_provider, yandex_key=yandex_key,
         integration=integration, intercom=intercom,
+        active_tab="general",
     )
 
 
@@ -3350,11 +3358,10 @@ def api_geo_search():
 @app.route("/map-setup")
 @admin_required
 def map_setup_page():
-    return render_template(
-        "map_setup.html",
-        geo_provider=get_app_setting("geo_map_provider", GEO_MAP_PROVIDER),
-        yandex_key=get_app_setting("yandex_maps_api_key", YANDEX_MAPS_API_KEY),
-    )
+    # Старый адрес оставляем как совместимый редирект на вкладку настроек.
+    args = request.args.to_dict(flat=True)
+    args["tab"] = "map"
+    return redirect(url_for("settings", **args))
 
 
 @app.post("/settings/maps")

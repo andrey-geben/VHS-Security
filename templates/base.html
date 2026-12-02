@@ -18,7 +18,6 @@
     <a href="{{ url_for('mosaic_page') }}">Мозаика</a>
     <a href="{{ url_for('security_archive_page') }}">Архив</a>
     <a href="{{ url_for('resident_page') }}">Житель</a>
-    {% if user and user.role == 'admin' %}<a href="{{ url_for('map_setup_page') }}">Настройка карт</a>{% endif %}
     {% if user and user.role == 'admin' %}<a href="{{ url_for('automation_page') }}">Автоматизация</a>{% endif %}
     {% if user and user.role == 'admin' %}<a href="{{ url_for('settings') }}">Настройки</a>{% endif %}
     <a href="{{ url_for('system_page') }}">Система</a>

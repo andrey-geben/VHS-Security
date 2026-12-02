@@ -1125,32 +1125,48 @@ def sync_streamer_cameras(floor_id: int):
 
 
 def sync_streamer_streams(floor_id: int):
-    """Получить WebRTC-URL камер напрямую из Streamer."""
+    """Получить дублированные потоки Streamer (RTSP/WebRTC через MediaMTX)."""
     base = get_streamer_url()
     if not base:
         return 0, "STREAMER_URL не задан"
     try:
         response = requests.get(
-            f"{base}/api/integration/cameras",
+            f"{base}/api/integration/streams",
             headers=_streamer_headers(), timeout=8,
         )
         response.raise_for_status()
-        cameras = response.json().get("cameras", [])
+        streams = response.json().get("streams", [])
     except Exception as exc:
-        return 0, f"Камеры Streamer недоступны: {exc}"
+        return 0, f"Дублированные потоки Streamer недоступны: {exc}"
     count = 0
-    for item in cameras:
-        cam_ref = str(item.get("camera_id") or "").strip()
+    refs = []
+    db = get_db()
+    for stream in streams:
+        cam_ref = str(stream.get("camera_id") or stream.get("id") or "").strip()
         if not cam_ref:
             continue
-        cam = _camera_for_ref(cam_ref, item.get("name") or cam_ref, base, floor_id)
-        url = str(item.get("webrtc_url") or "")
-        get_db().execute(
+        name = str(stream.get("camera_name") or stream.get("name") or cam_ref)
+        cam = _camera_for_ref(cam_ref, name, base, floor_id)
+        url = str(stream.get("webrtc_url") or "")
+        db.execute(
             "UPDATE cameras SET name=?, stream_url=? WHERE id=?",
-            (item.get("name") or cam_ref, url, cam["id"]),
+            (name, url, cam["id"]),
         )
+        refs.append(cam_ref)
         count += 1
-    get_db().commit()
+    # У камеры может не остаться дублированного потока — не показываем
+    # старую raw-ссылку в мозаике Security.
+    refs = list(dict.fromkeys(refs))
+    if refs:
+        placeholders = ",".join("?" for _ in refs)
+        db.execute(
+            f"UPDATE cameras SET stream_url='' "
+            f"WHERE source_url=? AND camera_ref NOT IN ({placeholders})",
+            (base, *refs),
+        )
+    else:
+        db.execute("UPDATE cameras SET stream_url='' WHERE source_url=?", (base,))
+    db.commit()
     return count, ""
 
 
@@ -2377,19 +2393,18 @@ def logout():
 @admin_required
 def api_sync():
     floor_id = int((request.get_json(silent=True) or {}).get("floor_id") or _default_floor_id())
-    # Камеры и живые потоки — из Streamer.
-    streamer_cameras, streamer_removed, streamer_camera_error = sync_streamer_cameras(floor_id)
+    # Камеры и живые потоки — только из дублированных потоков Streamer.
     streams, stream_error = sync_streamer_streams(floor_id)
     ensure_streamer_stream_urls(force=True)
     # Журнал: Streamer — всегда, Viewer — дополнительно, если он онлайн.
     streamer_events, viewer_events, event_source, event_error, viewer_warning = sync_event_journal(floor_id)
     warnings = [
-        e for e in (streamer_camera_error, stream_error, event_error, viewer_warning) if e
+        e for e in (stream_error, event_error, viewer_warning) if e
     ]
     return jsonify({
         "ok": not stream_error and not event_error,
-        "cameras": streamer_cameras,
-        "cameras_removed": streamer_removed,
+        "cameras": streams,
+        "cameras_removed": 0,
         "viewer_cameras_removed": 0,
         "duplicate_cameras_removed": 0,
         "streams": streams,
@@ -3193,16 +3208,16 @@ def ensure_streamer_stream_urls(force: bool = False):
         return
     try:
         response = requests.get(
-            f"{get_streamer_url()}/api/integration/cameras",
+            f"{get_streamer_url()}/api/integration/streams",
             headers=_streamer_headers(), timeout=8,
         )
         response.raise_for_status()
         db = get_db()
-        for item in response.json().get("cameras", []):
-            ref = str(item.get("camera_id") or "").strip()
+        for item in response.json().get("streams", []):
+            ref = str(item.get("camera_id") or item.get("id") or "").strip()
             url = str(item.get("webrtc_url") or "")
             if ref and url:
-                name = str(item.get("name") or "")
+                name = str(item.get("camera_name") or item.get("name") or "")
                 db.execute(
                     "UPDATE cameras SET stream_url=? WHERE camera_ref=? OR name=?",
                     (url, ref, name),

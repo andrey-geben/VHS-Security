@@ -105,14 +105,13 @@ class SecurityTests(unittest.TestCase):
     def test_sync_from_streamer(self):
         token = self.csrf()
         def fake_get(url, **kwargs):
-            if url.endswith("/api/cameras"):
-                return FakeResponse([{"id": "cam-01", "name": "Вход"}])
-            if url.endswith("/api/integration/cameras"):
+            if url.endswith("/api/integration/streams"):
                 return FakeResponse({
-                    "cameras": [{
+                    "streams": [{
+                        "id": "cam-01_s1",
                         "camera_id": "cam-01",
-                        "name": "Вход",
-                        "webrtc_url": "http://streamer.test:8889/__raw_cam-01/",
+                        "camera_name": "Вход",
+                        "webrtc_url": "http://streamer.test:8889/cam-01_s1/",
                     }],
                 })
             if url.endswith("/api/integration/state"):
@@ -134,28 +133,29 @@ class SecurityTests(unittest.TestCase):
         state = self.client.get("/api/state").get_json()
         self.assertEqual(state["floor"]["cameras"][0]["camera_ref"], "cam-01")
         self.assertEqual(state["floor"]["cameras"][0]["stream_url"],
-                         "http://streamer.test:8889/__raw_cam-01/")
+                         "http://streamer.test:8889/cam-01_s1/")
         self.assertEqual(state["floor"]["events"], [])
 
-    def test_stale_streamer_camera_removed(self):
+    def test_stale_streamer_stream_url_cleared(self):
         with security.app.app_context():
             db = security.get_db()
             floor_id = db.execute("SELECT id FROM floors ORDER BY id LIMIT 1").fetchone()[0]
             db.execute(
-                "INSERT INTO cameras (camera_ref, source_url, name, floor_id) VALUES (?, ?, ?, ?)",
-                ("gone-camera", "http://streamer.test", "Удалённая", floor_id),
+                "INSERT INTO cameras (camera_ref, source_url, name, floor_id, stream_url) "
+                "VALUES (?, ?, ?, ?, ?)",
+                ("gone-camera", "http://streamer.test", "Удалённая", floor_id,
+                 "http://streamer.test:8889/old/"),
             )
             db.commit()
         token = self.csrf()
         def fake_get(url, **kwargs):
-            if url.endswith("/api/cameras"):
-                return FakeResponse([{"id": "cam-01", "name": "Вход"}])
-            if url.endswith("/api/integration/cameras"):
+            if url.endswith("/api/integration/streams"):
                 return FakeResponse({
-                    "cameras": [{
+                    "streams": [{
+                        "id": "cam-01_s1",
                         "camera_id": "cam-01",
-                        "name": "Вход",
-                        "webrtc_url": "http://streamer.test:8889/__raw_cam-01/",
+                        "camera_name": "Вход",
+                        "webrtc_url": "http://streamer.test:8889/cam-01_s1/",
                     }],
                 })
             if url.endswith("/api/integration/state"):
@@ -167,10 +167,11 @@ class SecurityTests(unittest.TestCase):
                 "/api/sync", json={"floor_id": floor_id}, headers={"X-CSRF-Token": token}
             )
         self.assertEqual(response.status_code, 200)
-        self.assertGreaterEqual(response.get_json()["cameras_removed"], 1)
         with security.app.app_context():
-            gone = security.one("SELECT id FROM cameras WHERE camera_ref='gone-camera'")
-        self.assertIsNone(gone)
+            gone = security.one(
+                "SELECT stream_url FROM cameras WHERE camera_ref='gone-camera'"
+            )
+        self.assertEqual(gone["stream_url"], "")
 
     def test_event_journal_both_sources(self):
         with security.app.app_context():

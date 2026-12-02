@@ -1086,27 +1086,30 @@ def sync_streamer_cameras(floor_id: int):
 
 
 def sync_streamer_streams(floor_id: int):
-    """Получить авторизованные WebRTC-URL из Streamer и привязать к камерам."""
+    """Получить WebRTC-URL камер напрямую из Streamer."""
     base = get_streamer_url()
     if not base:
         return 0, "STREAMER_URL не задан"
     try:
         response = requests.get(
-            f"{base}/api/integration/streams",
+            f"{base}/api/integration/cameras",
             headers=_streamer_headers(), timeout=8,
         )
         response.raise_for_status()
-        streams = response.json().get("streams", [])
+        cameras = response.json().get("cameras", [])
     except Exception as exc:
-        return 0, f"Потоки Streamer недоступны: {exc}"
+        return 0, f"Камеры Streamer недоступны: {exc}"
     count = 0
-    for stream in streams:
-        cam_ref = str(stream.get("camera_id") or "").strip()
+    for item in cameras:
+        cam_ref = str(item.get("camera_id") or "").strip()
         if not cam_ref:
             continue
-        cam = _camera_for_ref(cam_ref, cam_ref, base, floor_id)
-        url = str(stream.get("webrtc_url") or "")
-        get_db().execute("UPDATE cameras SET stream_url=? WHERE id=?", (url, cam["id"]))
+        cam = _camera_for_ref(cam_ref, item.get("name") or cam_ref, base, floor_id)
+        url = str(item.get("webrtc_url") or "")
+        get_db().execute(
+            "UPDATE cameras SET name=?, stream_url=? WHERE id=?",
+            (item.get("name") or cam_ref, url, cam["id"]),
+        )
         count += 1
     get_db().commit()
     return count, ""
@@ -2237,24 +2240,30 @@ def logout():
 @admin_required
 def api_sync():
     floor_id = int((request.get_json(silent=True) or {}).get("floor_id") or _default_floor_id())
-    cameras, removed, viewer_events, error = sync_viewer_state(floor_id)
+    # Журналы пока оставляем за Viewer (Шаг 1 не меняет их поведение).
+    viewer_cameras, viewer_removed, viewer_events, viewer_error = sync_viewer_state(floor_id)
+    # Камеры и живые потоки — из Streamer, поверх данных Viewer.
+    streamer_cameras, streamer_removed, streamer_camera_error = sync_streamer_cameras(floor_id)
+    streams, stream_error = sync_streamer_streams(floor_id)
+    ensure_streamer_stream_urls(force=True)
+    warnings = [e for e in (viewer_error, streamer_camera_error, stream_error) if e]
     return jsonify({
-        "ok": not error,
-        "cameras": cameras,
-        "cameras_removed": removed,
+        "ok": not stream_error,
+        "cameras": streamer_cameras or viewer_cameras,
+        "cameras_removed": streamer_removed or viewer_removed,
         "viewer_cameras_removed": 0,
         "duplicate_cameras_removed": 0,
-        "streams": cameras,
+        "streams": streams,
         "streamer_events": 0,
         "viewer_events": viewer_events,
-        "warnings": [error] if error else [],
+        "warnings": warnings,
     })
 
 
 @app.route("/api/state")
 @login_required
 def api_state():
-    ensure_viewer_stream_urls()
+    ensure_streamer_stream_urls()
     floor_id = request.args.get("floor_id", type=int) or _default_floor_id()
     floor = one(
         "SELECT f.*, b.name AS building_name, b.kind AS building_kind, "
@@ -3031,6 +3040,35 @@ def about():
 
 _STREAM_URL_SYNC = {"ts": 0.0}
 _STREAM_URL_TTL = 15.0
+_STREAMER_URL_SYNC = {"ts": 0.0}
+
+
+def ensure_streamer_stream_urls(force: bool = False):
+    """Обновлять WHEP-URL камер напрямую из Streamer."""
+    if not get_streamer_url():
+        return
+    if not force and time.time() - _STREAMER_URL_SYNC["ts"] < _STREAM_URL_TTL:
+        return
+    try:
+        response = requests.get(
+            f"{get_streamer_url()}/api/integration/cameras",
+            headers=_streamer_headers(), timeout=8,
+        )
+        response.raise_for_status()
+        db = get_db()
+        for item in response.json().get("cameras", []):
+            ref = str(item.get("camera_id") or "").strip()
+            url = str(item.get("webrtc_url") or "")
+            if ref and url:
+                name = str(item.get("name") or "")
+                db.execute(
+                    "UPDATE cameras SET stream_url=? WHERE camera_ref=? OR name=?",
+                    (url, ref, name),
+                )
+        db.commit()
+        _STREAMER_URL_SYNC["ts"] = time.time()
+    except Exception:
+        pass
 
 
 def ensure_viewer_stream_urls(force: bool = False):

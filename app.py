@@ -3206,6 +3206,20 @@ def about():
 _STREAM_URL_SYNC = {"ts": 0.0}
 _STREAM_URL_TTL = 15.0
 _STREAMER_URL_SYNC = {"ts": 0.0}
+_STREAMER_INVENTORY_SYNC = {"ts": 0.0}
+
+
+def ensure_streamer_inventory():
+    """Создать/обновить камеры Security из дублированных потоков Streamer."""
+    if not get_streamer_url():
+        return
+    if time.time() - _STREAMER_INVENTORY_SYNC["ts"] < _STREAM_URL_TTL:
+        return
+    try:
+        sync_streamer_streams(_default_floor_id())
+    except Exception:
+        pass
+    _STREAMER_INVENTORY_SYNC["ts"] = time.time()
 
 
 def ensure_streamer_stream_urls(force: bool = False):
@@ -3385,6 +3399,7 @@ def save_map_settings():
 @app.get("/api/map-setup")
 @admin_required
 def api_map_setup():
+    ensure_streamer_inventory()
     buildings = rows("SELECT * FROM buildings ORDER BY name")
     floors = rows(
         "SELECT f.*, b.name AS building_name FROM floors f "
@@ -3696,6 +3711,7 @@ def api_whep():
 @app.get("/api/mosaic")
 @login_required
 def api_mosaic():
+    ensure_streamer_inventory()
     ensure_streamer_stream_urls()
     rows_data = rows(
         "SELECT c.*, f.name AS floor_name, f.level AS floor_level, "

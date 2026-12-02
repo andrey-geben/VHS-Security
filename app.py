@@ -529,6 +529,15 @@ def get_app_setting(key: str, default: str = "") -> str:
     return row["value"] if row else default
 
 
+def set_app_setting(key: str, value: str):
+    get_db().execute(
+        "INSERT INTO settings (key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, str(value)),
+    )
+    get_db().commit()
+
+
 # ----------------------------------------------------------------------
 # Автоматизация: реле и сообщения по событиям Viewer.
 # Раньше жила в Viewer; теперь единственный владелец — Security.
@@ -1338,6 +1347,60 @@ def sync_viewer_state(floor_id: int):
             accepted += 1
     merge_duplicate_cameras()
     return len(refs), removed, accepted, ""
+
+
+def sync_viewer_events_only(floor_id: int):
+    """Импортировать только события Viewer, не трогая камеры/потоки."""
+    if not get_viewer_url():
+        return 0, "VIEWER_URL не задан"
+    if not get_ingest_token():
+        return 0, "VHS_SECURITY_INGEST_TOKEN не задан"
+    try:
+        response = requests.get(
+            f"{get_viewer_url()}/api/integration/state",
+            headers={
+                "X-VHS-Key": get_ingest_token(),
+                "X-VHS-Service": "security",
+                "X-Ingest-Token": get_ingest_token(),
+            },
+            timeout=8,
+        )
+        response.raise_for_status()
+        state = response.json()
+    except Exception as exc:
+        return 0, f"Viewer недоступен: {exc}"
+
+    accepted = 0
+    for event in state.get("events", []):
+        if isinstance(event, dict) and _ingest_viewer_event(event, floor_id) is not None:
+            accepted += 1
+    merge_duplicate_cameras()
+    return accepted, ""
+
+
+def sync_event_journal(floor_id: int):
+    """
+    Выбрать источник журнала: Viewer, если он доступен, иначе Streamer.
+
+    Возвращает (сколько_событий, источник, ошибка).
+    """
+    viewer_error = ""
+    if get_viewer_url() and get_ingest_token():
+        count, viewer_error = sync_viewer_events_only(floor_id)
+        if not viewer_error:
+            set_app_setting("event_source", "viewer")
+            set_app_setting("event_source_ts", str(time.time()))
+            return count, "viewer", ""
+    else:
+        viewer_error = "Viewer не настроен"
+
+    count, streamer_error = sync_streamer_events(floor_id)
+    set_app_setting("event_source", "streamer")
+    set_app_setting("event_source_ts", str(time.time()))
+    if streamer_error:
+        return count, "streamer", streamer_error
+    # Viewer может быть настроен, но недоступен — это не ошибка Streamer.
+    return count, "streamer", ""
 
 
 def _authenticate(username: str, password: str):
@@ -2240,22 +2303,25 @@ def logout():
 @admin_required
 def api_sync():
     floor_id = int((request.get_json(silent=True) or {}).get("floor_id") or _default_floor_id())
-    # Журналы пока оставляем за Viewer (Шаг 1 не меняет их поведение).
-    viewer_cameras, viewer_removed, viewer_events, viewer_error = sync_viewer_state(floor_id)
-    # Камеры и живые потоки — из Streamer, поверх данных Viewer.
+    # Камеры и живые потоки — из Streamer.
     streamer_cameras, streamer_removed, streamer_camera_error = sync_streamer_cameras(floor_id)
     streams, stream_error = sync_streamer_streams(floor_id)
     ensure_streamer_stream_urls(force=True)
-    warnings = [e for e in (viewer_error, streamer_camera_error, stream_error) if e]
+    # Журнал: Viewer, если он онлайн, иначе Streamer.
+    events, event_source, event_error = sync_event_journal(floor_id)
+    warnings = [
+        e for e in (streamer_camera_error, stream_error, event_error) if e
+    ]
     return jsonify({
-        "ok": not stream_error,
-        "cameras": streamer_cameras or viewer_cameras,
-        "cameras_removed": streamer_removed or viewer_removed,
+        "ok": not stream_error and not event_error,
+        "cameras": streamer_cameras,
+        "cameras_removed": streamer_removed,
         "viewer_cameras_removed": 0,
         "duplicate_cameras_removed": 0,
         "streams": streams,
-        "streamer_events": 0,
-        "viewer_events": viewer_events,
+        "streamer_events": events if event_source == "streamer" else 0,
+        "viewer_events": events if event_source == "viewer" else 0,
+        "event_source": event_source,
         "warnings": warnings,
     })
 
@@ -2285,6 +2351,8 @@ def api_state():
         "holidays": rows("SELECT * FROM holidays ORDER BY date"),
         "streamer_url": get_streamer_url(),
         "viewer_url": get_viewer_url(),
+        "event_source": get_app_setting("event_source", ""),
+        "event_source_ts": get_app_setting("event_source_ts", ""),
     })
 
 

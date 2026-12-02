@@ -1,0 +1,26 @@
+<details class="camera-help" open>
+  <summary>Подсказка: как настроить камеру и привязать её к объекту</summary>
+  <div class="camera-help-body">
+    <ol>
+      <li>В разделе <b>«Основные»</b> создайте территорию, объект и этаж. Для объекта можно найти адрес по кнопке <b>«Найти по адресу»</b>.</li>
+      <li>Откройте вкладку <b>«Карта и камеры»</b> и выберите объект и этаж вверху страницы.</li>
+      <li>Слева в списке камер найдите нужную. Если у неё написано <b>«не установлена»</b>, нажмите <b>«Привязать»</b> — камера привяжется к выбранному этажу.</li>
+      <li>Если план этажа загружен, камеру можно перетащить на нужное место или потом подвинуть маркер. Направление, сектор и дальность настраиваются в панели под картой.</li>
+      <li>Если плана ещё нет — камера всё равно привяжется к объекту и этажу, но на плане появится только после загрузки изображения этажа.</li>
+      <li>Привязка к зоне и снятие с плана доступны в разделе <b>«Основные» → «Камеры»</b>. Кнопка <b>«Снять»</b> убирает камеру с плана, не удаляя её из системы.</li>
+    </ol>
+    <p><b>Если камеры нет в списке:</b> проверьте, что в Streamer создан и включён дублированный поток. Security подтягивает камеры из таких потоков автоматически. Камеры без потока в мозаике не показываются.</p>
+    <p><b>Если камера не на объекте:</b> выберите нужный объект/этаж вверху и нажмите «Привязать» ещё раз — камера переместится на выбранный этаж.</p>
+  </div>
+</details>
+<style>
+.camera-help{max-width:1480px;margin:10px auto 0;border:1px solid #2a4152;border-radius:7px;background:#0c1a24;color:#b9ced8}
+.camera-help summary{cursor:pointer;padding:10px 13px;font-size:12px;font-weight:650;color:#8fe0aa;list-style:none}
+.camera-help summary::-webkit-details-marker{display:none}
+.camera-help summary::before{content:"▸";display:inline-block;margin-right:7px;color:#49c6d4}
+.camera-help[open] summary::before{content:"▾"}
+.camera-help-body{padding:0 14px 12px 34px;font-size:11px;line-height:1.65}
+.camera-help-body ol{margin:6px 0 10px;padding-left:18px}
+.camera-help-body li{margin:4px 0}
+.camera-help-body p{margin:7px 0}
+</style>

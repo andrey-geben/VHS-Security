@@ -416,5 +416,73 @@ viewerList?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-viewer-url]");
   if (button) useDiscoveredViewer(button.dataset.viewerUrl);
 });
+
+// Поиск координат по адресу прямо в формах территории/объекта.
+document.querySelectorAll("form.building-add, form.building-edit").forEach((form) => {
+  const address = form.querySelector('input[name="address"]');
+  const lat = form.querySelector('input[name="center_lat"]');
+  const lon = form.querySelector('input[name="center_lon"]');
+  const row = lat?.closest(".building-geo-row");
+  if (!address || !lat || !lon || !row) return;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "ghost";
+  button.textContent = "Найти по адресу";
+  button.style.cssText = "padding:6px 9px;font-size:12px;white-space:nowrap";
+  row.appendChild(button);
+
+  const results = document.createElement("div");
+  results.hidden = true;
+  results.style.cssText = "grid-column:1/-1;display:grid;gap:5px;margin:4px 0 8px";
+  row.after(results);
+
+  button.addEventListener("click", async () => {
+    const query = address.value.trim();
+    if (query.length < 3) {
+      results.hidden = false;
+      results.textContent = "Введите адрес, например: Садовая 52, Нижний Тагил";
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Поиск…";
+    results.hidden = true;
+    try {
+      const response = await fetch(`/api/geo/search?q=${encodeURIComponent(query)}`, {
+        headers: { "X-CSRF-Token": window.CSRF_TOKEN },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      const found = data.results || [];
+      results.replaceChildren();
+      if (!found.length) {
+        results.hidden = false;
+        results.textContent = "Адрес не найден. Уточните город или улицу.";
+        return;
+      }
+      found.forEach((item) => {
+        const choice = document.createElement("button");
+        choice.type = "button";
+        choice.className = "ghost";
+        choice.style.cssText = "text-align:left;padding:6px 8px;font-size:12px";
+        choice.textContent = `${item.label} · ${item.lat.toFixed(6)}, ${item.lon.toFixed(6)}`;
+        choice.addEventListener("click", () => {
+          lat.value = Number(item.lat).toFixed(7);
+          lon.value = Number(item.lon).toFixed(7);
+          results.hidden = true;
+          button.textContent = "Найти по адресу";
+        });
+        results.appendChild(choice);
+      });
+      results.hidden = false;
+    } catch (error) {
+      results.hidden = false;
+      results.textContent = `Ошибка поиска: ${String(error.message || error)}`;
+    } finally {
+      button.disabled = false;
+      button.textContent = "Найти по адресу";
+    }
+  });
+});
 </script>
 {% endblock %}

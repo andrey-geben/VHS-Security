@@ -108,10 +108,16 @@ function renderMainGeo() {
   }
   const lat = Number(floor.building_center_lat) || 55.751244;
   const lon = Number(floor.building_center_lon) || 37.618423;
+  const geoConfig = window.VHS_GEO_CONFIG || {};
+  const useYandex = geoConfig.provider === "yandex" && geoConfig.yandexKey;
   if (!state.mainGeoMap) {
-    state.mainGeoMap = window.L.map(container).setView([lat, lon], Number(floor.building_geo_zoom) || 16);
-    const geoConfig = window.VHS_GEO_CONFIG || {};
-    const useYandex = geoConfig.provider === "yandex" && geoConfig.yandexKey;
+    const mapOptions = { zoomControl: true };
+    // Yandex raster tiles используют EPSG:3395, а Leaflet по умолчанию
+    // EPSG:3857. Без этого маркер уезжает на десятки километров.
+    if (useYandex) mapOptions.crs = window.L.CRS.EPSG3395;
+    state.mainGeoMap = window.L.map(container, mapOptions).setView(
+      [lat, lon], Number(floor.building_geo_zoom) || 16,
+    );
     const tileUrl = useYandex
       ? `https://core-renderer-tiles.maps.yandex.net/tiles?l=map&v=21.06.20&x={x}&y={y}&z={z}&scale=1&lang=ru_RU&apikey=${encodeURIComponent(geoConfig.yandexKey)}`
       : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";

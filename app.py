@@ -3272,6 +3272,81 @@ def index():
     )
 
 
+@app.get("/api/geo/search")
+@admin_required
+def api_geo_search():
+    """Поиск координат по адресу для формы объекта/территории."""
+    query = (request.args.get("q") or "").strip()
+    if len(query) < 3:
+        return jsonify({"error": "Введите адрес (минимум 3 символа)"}), 400
+
+    results = []
+    provider = ""
+
+    yandex_key = get_app_setting("yandex_maps_api_key", YANDEX_MAPS_API_KEY).strip()
+    if yandex_key:
+        try:
+            response = requests.get(
+                "https://geocode-maps.yandex.ru/1.x/",
+                params={
+                    "apikey": yandex_key,
+                    "format": "json",
+                    "geocode": query,
+                    "results": 5,
+                    "lang": "ru_RU",
+                },
+                headers={"User-Agent": "VHS-Security/1.0"},
+                timeout=8,
+            )
+            response.raise_for_status()
+            members = (
+                response.json().get("response", {})
+                .get("GeoObjectCollection", {})
+                .get("featureMember", [])
+            )
+            for member in members:
+                geo = member.get("GeoObject") or {}
+                pos = ((geo.get("Point") or {}).get("pos") or "").split()
+                if len(pos) != 2:
+                    continue
+                lon, lat = float(pos[0]), float(pos[1])
+                meta = (
+                    ((geo.get("metaDataProperty") or {}).get("GeocoderMetaData") or {})
+                )
+                label = meta.get("text") or geo.get("name") or query
+                results.append({"label": label, "lat": lat, "lon": lon})
+            if results:
+                provider = "yandex"
+        except Exception as exc:
+            app.logger.warning("Yandex geocode failed: %s", exc)
+
+    if not results:
+        try:
+            response = requests.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={
+                    "q": query,
+                    "format": "jsonv2",
+                    "limit": 5,
+                    "accept-language": "ru",
+                },
+                headers={"User-Agent": "VHS-Security/1.0 (local security service)"},
+                timeout=8,
+            )
+            response.raise_for_status()
+            for item in response.json() or []:
+                results.append({
+                    "label": item.get("display_name") or query,
+                    "lat": float(item["lat"]),
+                    "lon": float(item["lon"]),
+                })
+            provider = "nominatim" if results else ""
+        except Exception as exc:
+            app.logger.warning("Nominatim geocode failed: %s", exc)
+
+    return jsonify({"query": query, "provider": provider, "results": results})
+
+
 @app.route("/map-setup")
 @admin_required
 def map_setup_page():

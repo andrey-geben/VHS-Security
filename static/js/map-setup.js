@@ -185,13 +185,17 @@
       return false;
     }
     const building = selectedBuilding();
+    const geoConfig = window.VHS_GEO_CONFIG || {};
+    const useYandex = geoConfig.provider === "yandex" && geoConfig.yandexKey;
     if (!state.geoMap) {
-      state.geoMap = window.L.map("setupGeoStage", { zoomControl: true }).setView(
+      const mapOptions = { zoomControl: true };
+      // Yandex raster tiles используют EPSG:3395, а Leaflet по умолчанию
+      // EPSG:3857. Без этого маркер уезжает на десятки километров.
+      if (useYandex) mapOptions.crs = window.L.CRS.EPSG3395;
+      state.geoMap = window.L.map("setupGeoStage", mapOptions).setView(
         [Number(building?.center_lat) || 55.751244, Number(building?.center_lon) || 37.618423],
         Number(building?.geo_zoom) || 16,
       );
-      const geoConfig = window.VHS_GEO_CONFIG || {};
-      const useYandex = geoConfig.provider === "yandex" && geoConfig.yandexKey;
       const tileUrl = useYandex
         ? `https://core-renderer-tiles.maps.yandex.net/tiles?l=map&v=21.06.20&x={x}&y={y}&z={z}&scale=1&lang=ru_RU&apikey=${encodeURIComponent(geoConfig.yandexKey)}`
         : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";

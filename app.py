@@ -3582,7 +3582,7 @@ def api_whep():
 @app.get("/api/mosaic")
 @login_required
 def api_mosaic():
-    ensure_viewer_stream_urls()
+    ensure_streamer_stream_urls()
     rows_data = rows(
         "SELECT c.*, f.name AS floor_name, f.level AS floor_level, "
         "f.building_id AS building_id, b.name AS building_name, "
@@ -3592,7 +3592,10 @@ def api_mosaic():
         "(SELECT COUNT(*) FROM alarms a WHERE a.camera_id=c.id AND a.status='active') AS active_alarms "
         "FROM cameras c JOIN floors f ON f.id=c.floor_id JOIN buildings b ON b.id=f.building_id "
         "LEFT JOIN zones z ON z.id=c.zone_id "
-        "WHERE c.enabled=1 AND c.placed=1 ORDER BY b.name, f.level, f.name, c.name"
+        # Мозаике не нужно положение на плане: камера из Streamer
+        # должна быть видна даже до расстановки на карте. Камеры без
+        # потока (старые placeholder-записи Viewer) не показываем.
+        "WHERE c.enabled=1 AND c.stream_url <> '' ORDER BY b.name, f.level, f.name, c.name"
     )
     cameras = []
     for camera in rows_data:

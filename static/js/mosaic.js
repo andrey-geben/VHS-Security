@@ -468,7 +468,7 @@
     if (!root) return;
     root.innerHTML = "";
     if (!detail || !detail.cameras.length) {
-      root.innerHTML = '<p class="muted">Камеры не найдены. Проверьте синхронизацию с Viewer.</p>';
+      root.innerHTML = '<p class="muted">Камеры не найдены. Проверьте синхронизацию со Streamer.</p>';
       return;
     }
     const start = state.page * state.perPage;

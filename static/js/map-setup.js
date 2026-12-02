@@ -127,10 +127,10 @@
       ${items.map((camera) => {
         const locked = Number(camera.placed) === 1;
         return `
-        <div class="camera-card${locked ? " locked" : ""}" draggable="true" data-camera-id="${camera.id}" title="${locked ? "Перетащите на карту, чтобы переместить камеру" : "Перетащите на карту"}">
+        <div class="camera-card${locked ? " locked" : ""}" draggable="true" data-camera-id="${camera.id}" title="${locked ? "Перетащите на карту, чтобы переместить камеру" : "Перетащите на карту или нажмите «Привязать»"}">
           <span class="cam-ico">${locked ? "●" : "◉"}</span>
           <span><b>${esc(camera.name)}</b><small>${esc(camera.camera_ref)}${camera.zone_name ? ` · ${esc(camera.zone_name)}` : ""}${locked ? " · установлена" : " · не установлена"}</small></span>
-          ${locked ? `<button type="button" class="camera-unplace" data-unplace="${camera.id}">Снять</button>` : ""}
+          ${locked ? `<button type="button" class="camera-unplace" data-unplace="${camera.id}">Снять</button>` : `<button type="button" class="camera-bind" data-bind="${camera.id}">Привязать</button>`}
         </div>`;
       }).join("")}
     `).join("");
@@ -464,6 +464,28 @@
     renderGeo();
   }
 
+  async function bindCameraToSelectedFloor(cameraId) {
+    if (!state.floorId) {
+      setStatus("Сначала выберите объект и этаж вверху.");
+      return;
+    }
+    const floor = selectedFloor();
+    if (!floor) {
+      setStatus("Этаж не найден. Выберите объект и этаж заново.");
+      return;
+    }
+    try {
+      await placeCamera(cameraId, state.floorId, 50, 50, null);
+      const camera = currentCamera(cameraId);
+      setStatus(
+        `Камера «${camera?.name || cameraId}» привязана к этажу «${floor.name}».` +
+        (floor.plan_url ? "" : " План этажа пока не загружен — камера привязана к объекту, но не видна на плане.")
+      );
+    } catch (error) {
+      setStatus(`Ошибка привязки: ${error.message}`);
+    }
+  }
+
   function stagePoint(event) {
     const rect = $("#setupStage").getBoundingClientRect();
     return {
@@ -518,6 +540,12 @@
     $("#setupStage").classList.remove("drop-target");
   });
   $("#setupCameras").addEventListener("click", async (event) => {
+    const bindButton = event.target.closest("[data-bind]");
+    if (bindButton) {
+      event.stopPropagation();
+      await bindCameraToSelectedFloor(bindButton.dataset.bind);
+      return;
+    }
     const button = event.target.closest("[data-unplace]");
     if (!button) return;
     try {

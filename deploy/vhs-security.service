@@ -1,0 +1,16 @@
+[Unit]
+Description=VHS-Security access control and event journal
+After=network-online.target vhs-streamer.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=andrew
+WorkingDirectory=/home/andrew/vhs-security
+ExecStart=/home/andrew/vhs-security/.venv/bin/python /home/andrew/vhs-security/app.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

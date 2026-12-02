@@ -167,7 +167,7 @@ body[data-role="viewer"] .camera-editor input{pointer-events:none;opacity:.5}
     <div class="panel-head"><div><div class="kicker">Оперативный журнал</div><h2>События</h2></div><div class="panel-tools"><span id="eventCount">0</span><button type="button" class="event-clear admin-only" id="clearEvents" title="Очистить журнал этажа">Очистить</button></div></div>
     <div class="event-filter" id="eventFilterBar" hidden><span id="eventFilterName">Камера</span><button type="button" id="clearEventFilter" title="Показать все события">×</button></div>
     <div id="eventList" class="event-list"><p class="muted">Нет событий. Нажмите «Обновить события».</p></div>
-    <div class="panel-foot"><span id="lastSync">—</span><a href="{{ url_for('settings') }}">Настройки</a></div>
+    <div class="panel-foot"><span id="lastSync">—</span><span id="eventSource" style="margin-left:10px;font-size:11px;color:#8fa8ba">источник: —</span><a href="{{ url_for('settings') }}">Настройки</a></div>
   </aside>
 </div>
 

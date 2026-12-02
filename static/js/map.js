@@ -21,12 +21,26 @@ function setStatus(text) { $("#status").textContent = text || ""; }
 function normAngle(value) { let a = Number(value) || 0; a %= 360; return a < 0 ? a + 360 : a; }
 function currentCamera() { return (state.data?.floor?.cameras || []).find((c) => String(c.id) === String(state.selectedId)); }
 
+function renderEventSource() {
+  const el = $("#eventSource");
+  if (!el) return;
+  const source = String(state.data?.event_source || "").toLowerCase();
+  const labels = { viewer: "Viewer", streamer: "Streamer" };
+  const label = labels[source] || "—";
+  el.textContent = `источник: ${label}`;
+  el.style.color = source === "viewer" ? "#57d87a" : (source === "streamer" ? "#e0a030" : "#8fa8ba");
+  el.title = source
+    ? `Журнал событий: ${label}${state.data?.event_source_ts ? `, обновлён ${new Date(Number(state.data.event_source_ts) * 1000).toLocaleTimeString("ru-RU")}` : ""}`
+    : "Источник журнала ещё не определён — нажмите «Обновить события».";
+}
+
 async function loadState(floorId) {
   setStatus("Загрузка…");
   const query = floorId ? `?floor_id=${encodeURIComponent(floorId)}` : "";
   try {
     state.data = await api(`/api/state${query}`);
     state.floorId = state.data.floor.id;
+    renderEventSource();
     renderFloors();
     renderPlan();
     renderMarkers();
@@ -862,7 +876,9 @@ async function syncNow() {
     const result = await api("/api/sync", { method: "POST", body: JSON.stringify({ floor_id: state.floorId }) });
     await loadState(state.floorId);
     $("#lastSync").textContent = `обновлено ${new Date().toLocaleTimeString("ru-RU")}`;
-    setStatus(`Камер: ${result.cameras || 0} · удалено камер: ${result.cameras_removed || 0} · удалено камер Viewer: ${result.viewer_cameras_removed || 0} · объединено дублей: ${result.duplicate_cameras_removed || 0} · события Viewer: ${result.viewer_events || 0}${(result.warnings || []).length ? ` · ${result.warnings.join("; ")}` : ""}`);
+    const source = result.event_source || "—";
+    const sourceEvents = source === "viewer" ? (result.viewer_events || 0) : (result.streamer_events || 0);
+    setStatus(`Камер: ${result.cameras || 0} · удалено камер: ${result.cameras_removed || 0} · событий ${source}: ${sourceEvents}${(result.warnings || []).length ? ` · ${result.warnings.join("; ")}` : ""}`);
   } catch (error) { setStatus(`Ошибка синхронизации: ${error.message}`); }
   state.busy = false; button.disabled = false; button.textContent = "Обновить события";
 }

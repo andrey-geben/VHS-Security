@@ -1380,27 +1380,38 @@ def sync_viewer_events_only(floor_id: int):
 
 def sync_event_journal(floor_id: int):
     """
-    Выбрать источник журнала: Viewer, если он доступен, иначе Streamer.
+    Забирать оба журнала одновременно:
+      * Streamer — движение/события камер;
+      * Viewer — аналитика, распознавание и снимки.
 
-    Возвращает (сколько_событий, источник, ошибка).
+    Viewer не заменяет Streamer: если он недоступен, события Streamer
+    продолжают поступать.
+
+    Возвращает (streamer_events, viewer_events, source, error, viewer_warning).
     """
+    streamer_events, streamer_error = sync_streamer_events(floor_id)
+    viewer_events = 0
     viewer_error = ""
-    if get_viewer_url() and get_ingest_token():
-        count, viewer_error = sync_viewer_events_only(floor_id)
-        if not viewer_error:
-            set_app_setting("event_source", "viewer")
-            set_app_setting("event_source_ts", str(time.time()))
-            return count, "viewer", ""
-    else:
-        viewer_error = "Viewer не настроен"
+    viewer_configured = bool(get_viewer_url() and get_ingest_token())
 
-    count, streamer_error = sync_streamer_events(floor_id)
-    set_app_setting("event_source", "streamer")
+    if viewer_configured:
+        viewer_events, viewer_error = sync_viewer_events_only(floor_id)
+
+    viewer_ok = viewer_configured and not viewer_error
+    if viewer_ok and not streamer_error:
+        source = "both"
+    elif viewer_ok:
+        source = "viewer"
+    else:
+        source = "streamer"
+
+    set_app_setting("event_source", source)
     set_app_setting("event_source_ts", str(time.time()))
-    if streamer_error:
-        return count, "streamer", streamer_error
-    # Viewer может быть настроен, но недоступен — это не ошибка Streamer.
-    return count, "streamer", ""
+    set_app_setting("event_viewer_online", "1" if viewer_ok else "0")
+    viewer_warning = ""
+    if viewer_configured and viewer_error:
+        viewer_warning = viewer_error
+    return streamer_events, viewer_events, source, streamer_error, viewer_warning
 
 
 def _authenticate(username: str, password: str):
@@ -2307,10 +2318,10 @@ def api_sync():
     streamer_cameras, streamer_removed, streamer_camera_error = sync_streamer_cameras(floor_id)
     streams, stream_error = sync_streamer_streams(floor_id)
     ensure_streamer_stream_urls(force=True)
-    # Журнал: Viewer, если он онлайн, иначе Streamer.
-    events, event_source, event_error = sync_event_journal(floor_id)
+    # Журнал: Streamer — всегда, Viewer — дополнительно, если он онлайн.
+    streamer_events, viewer_events, event_source, event_error, viewer_warning = sync_event_journal(floor_id)
     warnings = [
-        e for e in (streamer_camera_error, stream_error, event_error) if e
+        e for e in (streamer_camera_error, stream_error, event_error, viewer_warning) if e
     ]
     return jsonify({
         "ok": not stream_error and not event_error,
@@ -2319,8 +2330,8 @@ def api_sync():
         "viewer_cameras_removed": 0,
         "duplicate_cameras_removed": 0,
         "streams": streams,
-        "streamer_events": events if event_source == "streamer" else 0,
-        "viewer_events": events if event_source == "viewer" else 0,
+        "streamer_events": streamer_events,
+        "viewer_events": viewer_events,
         "event_source": event_source,
         "warnings": warnings,
     })

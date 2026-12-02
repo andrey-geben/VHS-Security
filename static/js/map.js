@@ -25,10 +25,10 @@ function renderEventSource() {
   const el = $("#eventSource");
   if (!el) return;
   const source = String(state.data?.event_source || "").toLowerCase();
-  const labels = { viewer: "Viewer", streamer: "Streamer" };
+  const labels = { viewer: "Viewer", streamer: "Streamer", both: "Streamer + Viewer" };
   const label = labels[source] || "—";
   el.textContent = `источник: ${label}`;
-  el.style.color = source === "viewer" ? "#57d87a" : (source === "streamer" ? "#e0a030" : "#8fa8ba");
+  el.style.color = source === "both" ? "#58b8d8" : (source === "viewer" ? "#57d87a" : (source === "streamer" ? "#e0a030" : "#8fa8ba"));
   el.title = source
     ? `Журнал событий: ${label}${state.data?.event_source_ts ? `, обновлён ${new Date(Number(state.data.event_source_ts) * 1000).toLocaleTimeString("ru-RU")}` : ""}`
     : "Источник журнала ещё не определён — нажмите «Обновить события».";
@@ -806,11 +806,15 @@ function renderEvents() {
   list.innerHTML = events.map((e) => {
     const camera = (state.data.floor.cameras || []).find((c) => Number(c.id) === Number(e.camera_id));
     const selected = String(e.id) === String(state.selectedEventId);
+    const sourceLabel = e.source === "viewer" ? "Viewer" : (e.source === "streamer" ? "Streamer" : "");
+    const sourceBadge = sourceLabel
+      ? `<span class="event-source" style="font-size:10px;padding:1px 5px;border-radius:3px;background:${e.source === "viewer" ? "#1f4a32" : "#4a3a1f"};color:${e.source === "viewer" ? "#8fe0aa" : "#f0c27a"}">${sourceLabel}</span>`
+      : "";
     const snapshot = e.snapshot_endpoint
       ? `<button type="button" class="snap" data-snapshot="${e.id}">Снепшот</button>`
       : (e.snapshot_url ? `<a href="${esc(e.snapshot_url)}" target="_blank" rel="noopener">Снимок</a>` : "");
     return `<article class="event${selected ? " selected" : ""}${e.alarm_id ? " alarm-event" : ((camera?.effective_armed ?? camera?.armed) ? " armed-event" : " unarmed-event")}" data-event-id="${e.id}" data-camera="${camera ? camera.id : ""}">
-      <div class="event-head"><b>${esc(e.title)}</b>${e.alarm_id ? `<span class="alarm-badge">Тревога</span>` : ""}<time>${ts(e.ts)}</time></div>
+      <div class="event-head"><b>${esc(e.title)}</b>${sourceBadge}${e.alarm_id ? `<span class="alarm-badge">Тревога</span>` : ""}<time>${ts(e.ts)}</time></div>
       <p>${esc(e.camera_name || camera?.name || "Камера не привязана")}${camera ? ` · ${camera.armed ? "на охране" : "не на охране"}` : ""}${e.description ? ` · ${esc(e.description)}` : ""}</p>
       ${e.plate ? `<span class="plate">${esc(e.plate)}</span>` : ""}
       <div class="event-actions">
@@ -876,9 +880,7 @@ async function syncNow() {
     const result = await api("/api/sync", { method: "POST", body: JSON.stringify({ floor_id: state.floorId }) });
     await loadState(state.floorId);
     $("#lastSync").textContent = `обновлено ${new Date().toLocaleTimeString("ru-RU")}`;
-    const source = result.event_source || "—";
-    const sourceEvents = source === "viewer" ? (result.viewer_events || 0) : (result.streamer_events || 0);
-    setStatus(`Камер: ${result.cameras || 0} · удалено камер: ${result.cameras_removed || 0} · событий ${source}: ${sourceEvents}${(result.warnings || []).length ? ` · ${result.warnings.join("; ")}` : ""}`);
+    setStatus(`Камер: ${result.cameras || 0} · событий Streamer: ${result.streamer_events || 0} · событий Viewer: ${result.viewer_events || 0}${(result.warnings || []).length ? ` · ${result.warnings.join("; ")}` : ""}`);
   } catch (error) { setStatus(`Ошибка синхронизации: ${error.message}`); }
   state.busy = false; button.disabled = false; button.textContent = "Обновить события";
 }

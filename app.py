@@ -3546,6 +3546,23 @@ def api_whep():
         return requests.post(whep_url, data=sdp.encode("utf-8"), headers=headers, timeout=15)
 
     def fresh_stream_url(old_url: str) -> str:
+        # Основной источник видео — Streamer (raw-путь камеры).
+        try:
+            ensure_streamer_stream_urls(force=True)
+            path = urlparse(old_url).path.strip("/")
+            ref = path[6:] if path.startswith("__raw_") else path
+            ref = re.sub(r"_s\d+$", "", ref)
+            if ref:
+                row = one(
+                    "SELECT stream_url FROM cameras WHERE camera_ref=? "
+                    "AND stream_url != '' ORDER BY id LIMIT 1",
+                    (ref,),
+                )
+                if row and row["stream_url"]:
+                    return str(row["stream_url"])
+        except Exception:
+            pass
+        # Совместимость: если Streamer не дал URL, пробуем Viewer.
         try:
             ensure_viewer_stream_urls(force=True)
             path = urlparse(old_url).path.rstrip("/")

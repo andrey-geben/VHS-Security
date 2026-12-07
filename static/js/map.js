@@ -40,6 +40,11 @@ async function loadState(floorId) {
   try {
     state.data = await api(`/api/state${query}`);
     state.floorId = state.data.floor.id;
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("floor", state.floorId);
+    window.history.replaceState(null, "", url);
+  } catch (e) {}
     renderEventSource();
     renderFloors();
     renderPlan();
@@ -326,6 +331,34 @@ function renderCoverage() {
   planClip.appendChild(clipRect);
   const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
   defs.appendChild(planClip); svg.appendChild(defs);
+  const gridGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  gridGroup.setAttribute("class", "plan-grid");
+  const realWidth = Number(state.data.floor?.real_width_m) || 0;
+  if (realWidth > 0) {
+    const metersPerPx = realWidth / box.w;
+    let stepMeters = 1;
+    for (const candidate of [1, 2, 5, 10, 20, 50, 100]) {
+      stepMeters = candidate;
+      if (candidate / metersPerPx >= 18) break;
+    }
+    const stepPx = stepMeters / metersPerPx;
+    for (let x = box.x; x <= box.x + box.w; x += stepPx) {
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", x); line.setAttribute("y1", box.y);
+      line.setAttribute("x2", x); line.setAttribute("y2", box.y + box.h);
+      line.setAttribute("class", "plan-grid-line");
+      gridGroup.appendChild(line);
+    }
+    for (let y = box.y; y <= box.y + box.h; y += stepPx) {
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", box.x); line.setAttribute("y1", y);
+      line.setAttribute("x2", box.x + box.w); line.setAttribute("y2", y);
+      line.setAttribute("class", "plan-grid-line");
+      gridGroup.appendChild(line);
+    }
+    gridGroup.setAttribute("data-step", String(stepMeters));
+  }
+  svg.appendChild(gridGroup);
   const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
   group.setAttribute("clip-path", "url(#plan-clip)");
   svg.appendChild(group);
@@ -349,8 +382,23 @@ function renderCoverage() {
       visible.push([cx + dx * hit, cy + dy * hit]);
     }
     const d = "M " + visible.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L ") + " Z";
+    const gradient = document.createElementNS("http://www.w3.org/2000/svg", "radialGradient");
+    gradient.setAttribute("id", "cone-grad-" + cam.id);
+    gradient.setAttribute("gradientUnits", "userSpaceOnUse");
+    gradient.setAttribute("cx", cx); gradient.setAttribute("cy", cy);
+    gradient.setAttribute("r", Math.max(radius, 1));
+    const stops = [[0, 0.42], [0.55, 0.22], [1, 0.02]];
+    for (const [offset, opacity] of stops) {
+      const stop = document.createElementNS("http://www.w3.org/2000/svg", "stop");
+      stop.setAttribute("offset", String(offset));
+      stop.setAttribute("stop-color", "#49c6d4");
+      stop.setAttribute("stop-opacity", String(opacity));
+      gradient.appendChild(stop);
+    }
+    defs.appendChild(gradient);
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", d);
+    path.style.fill = "url(#cone-grad-" + cam.id + ")";
     const coneClasses = ["cone-path"];
     if (String(cam.id) === String(state.selectedId)) coneClasses.push("selected");
     if (String(cam.id) === String(state.highlightCameraId)) coneClasses.push("event-zone");
@@ -1190,7 +1238,9 @@ document.getElementById("cameraViewInvert")?.addEventListener("click", async () 
   updateCameraViewInvert();
 });
 
-loadState();
+const initialFloorParam = new URLSearchParams(window.location.search).get("floor")
+  || new URLSearchParams(window.location.search).get("floor_id");
+loadState(initialFloorParam ? Number(initialFloorParam) : undefined);
 setInterval(() => {
   if (!document.querySelector(".marker.dragging, .marker.rotating")) loadState(state.floorId);
 }, 15000);

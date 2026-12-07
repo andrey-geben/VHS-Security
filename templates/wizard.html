@@ -138,6 +138,11 @@
     <div class="wiz-floor">
       <b>{{ floor.name }}</b> <span class="wiz-muted">уровень {{ floor.level }}</span>
       <button type="button" class="wiz-edit-btn" onclick="var f=this.nextElementSibling; f.style.display = f.style.display==='block' ? 'none' : 'block';">ред.</button>
+      <form method="post" action="{{ url_for('wizard_floor_duplicate', floor_id=floor.id) }}" style="display:inline" onsubmit="this.name.value = prompt('Название нового этажа:', '{{ floor.name }} (копия)') || ''; return !!this.name.value;">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="name" value="">
+        <button type="submit" class="wiz-edit-btn" title="Создать копию с тем же планом и масштабом">дубль</button>
+      </form>
       <form method="post" action="{{ url_for('wizard_floor_edit', floor_id=floor.id) }}" class="wiz-edit" style="display:none">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input name="name" value="{{ floor.name }}" placeholder="Название">

@@ -447,6 +447,7 @@
     renderFloorSelect();
     renderCameras();
     renderPlan();
+    syncPlanLayers();
     renderWallLayer();
     renderZoneOptions();
   }
@@ -682,12 +683,30 @@
     return null;
   }
 
+  function syncPlanLayers() {
+    const image = $("#setupPlan");
+    const markers = $("#setupMarkers");
+    const svg = $("#setupWallLayer");
+    if (!image || image.hidden || !markers || !svg) return;
+    const left = image.offsetLeft, top = image.offsetTop;
+    const width = image.clientWidth || 1, height = image.clientHeight || 1;
+    for (const layer of [markers, svg]) {
+      layer.style.left = left + "px";
+      layer.style.top = top + "px";
+      layer.style.width = width + "px";
+      layer.style.height = height + "px";
+      layer.style.right = "auto";
+      layer.style.bottom = "auto";
+    }
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  }
+
   function renderWallLayer() {
     const svg = $("#setupWallLayer");
     const stage = $("#setupStage");
     if (!svg || !stage) return;
-    const width = stage.clientWidth || 1;
-    const height = stage.clientHeight || 1;
+    const width = svg.clientWidth || stage.clientWidth || 1;
+    const height = svg.clientHeight || stage.clientHeight || 1;
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     svg.innerHTML = "";
     const ns = "http://www.w3.org/2000/svg";
@@ -1479,5 +1498,6 @@
   bindGeoMeasure();
   bindMinimap();
   $("#setupPlan")?.addEventListener("load", renderScaleGrid);
-  load().then(() => setTimeout(renderScaleGrid, 400));
+  load().then(() => setTimeout(() => { syncPlanLayers(); renderScaleGrid(); }, 400));
+  window.addEventListener('resize', () => { syncPlanLayers(); });
 })();

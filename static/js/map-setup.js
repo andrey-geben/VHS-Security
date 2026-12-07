@@ -181,6 +181,18 @@
     return points;
   }
 
+  function recenterGeoMap() {
+    if (!state.geoMap) return;
+    const building = selectedBuilding();
+    if (!building) return;
+    const lat = Number(building.center_lat);
+    const lon = Number(building.center_lon);
+    if (Math.abs(lat) > 1 && Math.abs(lon) > 1) {
+      state.geoMap.setView([lat, lon], Number(building.geo_zoom) || 16);
+      renderGeoGrid();
+    }
+  }
+
   function initGeoMap() {
     if (!window.L) {
       const stage = $("#setupGeoStage");
@@ -199,10 +211,14 @@
       if (useYandex) mapOptions.crs = window.L.CRS.EPSG3395;
       state.geoMap = window.L.map("setupGeoStage", mapOptions);
       state.geoMap.on("moveend zoomend", () => { renderGeoGrid(); });
-      state.geoMap.setView(
-        [Number(building?.center_lat) || 55.751244, Number(building?.center_lon) || 37.618423],
-        Number(building?.geo_zoom) || 16,
-      );
+      const configCenter = geoConfig.center || {};
+      const buildingLat = Number(building?.center_lat);
+      const buildingLon = Number(building?.center_lon);
+      const hasBuilding = Math.abs(buildingLat) > 1 && Math.abs(buildingLon) > 1;
+      const startLat = hasBuilding ? buildingLat : Number(configCenter.lat) || 55.751244;
+      const startLon = hasBuilding ? buildingLon : Number(configCenter.lon) || 37.618423;
+      const startZoom = Number(building?.geo_zoom) || Number(configCenter.zoom) || 16;
+      state.geoMap.setView([startLat, startLon], startZoom);
       const tileUrl = useYandex
         ? `https://core-renderer-tiles.maps.yandex.net/tiles?l=map&v=21.06.20&x={x}&y={y}&z={z}&scale=1&lang=ru_RU&apikey=${encodeURIComponent(geoConfig.yandexKey)}`
         : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";

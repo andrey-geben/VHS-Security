@@ -127,7 +127,7 @@
 {% block scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/@turf/turf@7/turf.min.js"></script>
-<script>window.VHS_GEO_CONFIG = { provider: {{ geo_provider|tojson }}, yandexKey: {{ yandex_key|tojson }} };</script>
+<script>window.VHS_GEO_CONFIG = { provider: {{ geo_provider|tojson }}, yandexKey: {{ yandex_key|tojson }}, center: {{ geo_center|tojson }} };</script>
 <script src="{{ url_for('static', filename='js/map-setup.js') }}?v=3"></script>
 <script>
 const mapViewerDiscovery = document.getElementById("mapViewerDiscovery");

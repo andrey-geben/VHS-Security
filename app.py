@@ -3191,6 +3191,7 @@ def settings():
             active_tab="map",
             geo_provider=get_app_setting("geo_map_provider", GEO_MAP_PROVIDER),
             yandex_key=get_app_setting("yandex_maps_api_key", YANDEX_MAPS_API_KEY),
+            geo_center=_geo_center(),
         )
     buildings = rows("SELECT * FROM buildings ORDER BY id")
     territories = [b for b in buildings if b.get("kind") == "territory"]
@@ -3794,6 +3795,7 @@ def map_setup_page():
         active_tab="map",
         geo_provider=get_app_setting("geo_map_provider", GEO_MAP_PROVIDER),
         yandex_key=get_app_setting("yandex_maps_api_key", YANDEX_MAPS_API_KEY),
+        geo_center=_geo_center(),
     )
 
 @app.post("/settings/maps")
@@ -3931,6 +3933,30 @@ def _auto_link_camera_zone(db, camera_id: int, floor_id: int) -> None:
             db.execute("UPDATE cameras SET zone_id=? WHERE id=?", (zone["id"], camera_id))
             db.commit()
             return
+
+
+def _geo_center():
+    """Стартовый центр карты: объект с координатами, затем камера с геопривязкой."""
+    db = get_db()
+    for query in (
+        "SELECT center_lat, center_lon, geo_zoom FROM buildings "
+        "WHERE kind='building' AND center_lat IS NOT NULL AND ABS(center_lat) > 1 LIMIT 1",
+        "SELECT center_lat, center_lon, geo_zoom FROM buildings "
+        "WHERE center_lat IS NOT NULL AND ABS(center_lat) > 1 LIMIT 1",
+        "SELECT geo_lat AS center_lat, geo_lon AS center_lon, NULL AS geo_zoom FROM cameras "
+        "WHERE geo_lat IS NOT NULL LIMIT 1",
+    ):
+        try:
+            row = db.execute(query).fetchone()
+        except Exception:
+            row = None
+        if row:
+            return {
+                "lat": float(row["center_lat"]),
+                "lon": float(row["center_lon"]),
+                "zoom": int(row["geo_zoom"] or 16),
+            }
+    return None
 
 
 def _image_size(path: Path):

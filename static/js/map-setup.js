@@ -1,5 +1,5 @@
 (function () {
-  const state = { outOfZone: new Set(), data: null, buildingId: null, floorId: null, search: "", draggingCamera: null, geoMap: null, geoLayer: null, geoSelected: null, floorSelected: null, drawMode: null, drawPoints: [], zones: [], footprints: [], footprintMode: false, footprintPoints: [] };
+  const state = { outOfZone: new Set(), editZoneId: null, editPreview: [], data: null, buildingId: null, floorId: null, search: "", draggingCamera: null, geoMap: null, geoLayer: null, geoSelected: null, floorSelected: null, drawMode: null, drawPoints: [], zones: [], footprints: [], footprintMode: false, footprintPoints: [] };
   const $ = (selector) => document.querySelector(selector);
   const CSRF = window.CSRF_TOKEN;
 
@@ -671,6 +671,14 @@
       path.setAttribute("class", "zone-polygon");
       svg.appendChild(path);
     }
+    if (state.editPreview && state.editPreview.length >= 3) {
+      const preview = document.createElementNS(ns, "path");
+      preview.setAttribute("d", "M " + state.editPreview.map(([x, y]) =>
+        `${(Number(x) / 100) * width} ${(Number(y) / 100) * height}`
+      ).join(" L ") + " Z");
+      preview.setAttribute("class", "zone-preview");
+      svg.appendChild(preview);
+    }
     if (state.drawPoints.length) {
       const points = state.drawPoints;
       const path = document.createElementNS(ns, "path");
@@ -707,6 +715,9 @@
     $("#setupWallLine").classList.remove("active");
     $("#setupWallPolygon").classList.remove("active");
     $("#setupZoneDraw").classList.remove("active");
+    $("#setupZoneEdit")?.classList.remove("active");
+    state.editZoneId = null;
+    state.editPreview = [];
     renderWallLayer();
   }
 
@@ -730,6 +741,26 @@
       await saveWalls([...wallsList(), ...additions]);
       resetWallDrawing();
       setStatus("Стена-контур добавлена.");
+      return;
+    }
+    if (state.drawMode === "zone-edit") {
+      if (state.drawPoints.length < 3) { setStatus("Нужно минимум 3 точки."); return; }
+      try {
+        const zone = state.zones.find((item) => String(item.id) === String(state.editZoneId));
+        const response = await api(`/api/zones/${state.editZoneId}`, {
+          method: "PUT",
+          body: JSON.stringify({ points: state.drawPoints }),
+        });
+        if (zone) zone.points = response.points || state.drawPoints;
+        const zoneId = state.editZoneId;
+        resetWallDrawing();
+        renderZoneOptions();
+        const select = $("#setupZoneSelect");
+        if (select) select.value = String(zoneId);
+        setStatus("Контур зоны обновлён.");
+      } catch (error) {
+        setStatus(`Ошибка зоны: ${error.message}`);
+      }
       return;
     }
     if (state.drawMode === "zone") {
@@ -798,6 +829,25 @@
     $("#setupStage").classList.add("wall-drawing");
     setStatus("Кликайте точки контура, затем «Завершить».");
   });
+  $("#setupZoneEdit")?.addEventListener("click", () => {
+    const select = $("#setupZoneSelect");
+    const zoneId = select?.value;
+    if (!zoneId) { setStatus("Выберите зону в списке."); return; }
+    const zone = state.zones.find((item) => String(item.id) === String(zoneId));
+    if (!zone) { setStatus("Зона не найдена."); return; }
+    resetWallDrawing();
+    state.editZoneId = zone.id;
+    state.editPreview = (zone.points || []).map((point) => [Number(point[0]), Number(point[1])]);
+    state.drawMode = "zone-edit";
+    state.drawPoints = [];
+    $("#setupWallFinish").hidden = false;
+    $("#setupWallCancel").hidden = false;
+    $("#setupStage").classList.add("wall-drawing");
+    $("#setupZoneEdit").classList.add("active");
+    renderWallLayer();
+    setStatus(`Обведите контур зоны «${zone.name}» заново (старый показан пунктиром).`);
+  });
+
   $("#setupZoneDraw").addEventListener("click", () => {
     resetWallDrawing();
     state.drawMode = "zone";

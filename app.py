@@ -3811,6 +3811,39 @@ def api_floor_scale(floor_id: int):
     return jsonify({"ok": True, "floor_id": floor_id, "real_width_m": real_width_m})
 
 
+@app.put("/api/zones/<int:zone_id>")
+@admin_required
+def api_update_zone(zone_id: int):
+    data = request.get_json(silent=True) or {}
+    points = data.get("points") or []
+    name = str(data.get("name") or "").strip()
+    clean = []
+    for point in points:
+        try:
+            clean.append([max(0.0, min(100.0, float(point[0]))), max(0.0, min(100.0, float(point[1])))])
+        except (TypeError, ValueError, IndexError):
+            continue
+    if len(clean) < 3:
+        return jsonify({"error": "нужно минимум 3 точки"}), 400
+    db = get_db()
+    zone = db.execute("SELECT * FROM zones WHERE id=?", (zone_id,)).fetchone()
+    if not zone:
+        return jsonify({"error": "зона не найдена"}), 404
+    db.execute("UPDATE zones SET geometry_json=? WHERE id=?", (json.dumps(clean), zone_id))
+    if name:
+        db.execute("UPDATE zones SET name=? WHERE id=?", (name, zone_id))
+    linked = []
+    for camera in db.execute(
+        "SELECT * FROM cameras WHERE floor_id=? AND x IS NOT NULL AND y IS NOT NULL",
+        (zone["floor_id"],),
+    ).fetchall():
+        if _camera_sees_zone(dict(camera), clean):
+            db.execute("UPDATE cameras SET zone_id=? WHERE id=?", (zone_id, camera["id"]))
+            linked.append(camera["name"])
+    db.commit()
+    return jsonify({"ok": True, "zone_id": zone_id, "points": clean, "linked_cameras": linked})
+
+
 @app.post("/api/floors/<int:floor_id>/zones")
 @admin_required
 def api_create_zone(floor_id: int):

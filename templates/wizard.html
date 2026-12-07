@@ -42,7 +42,11 @@
 <h1>Мастер настройки объекта</h1>
 <div class="wiz-steps">
   <a class="wiz-step {% if step == 1 %}active{% endif %}" href="{{ url_for('wizard', step=1) }}">1. Объект и камеры</a>
-  <a class="wiz-step {% if step == 2 %}
+  <a class="wiz-step {% if step == 2 %}active{% endif %}" href="{{ url_for('wizard', step=2) }}">2. Этажи и планы</a>
+  <a class="wiz-step {% if step == 3 %}active{% endif %}" href="{{ url_for('wizard', step=3) }}">3. Камеры по этажам</a>
+  <a class="wiz-step {% if step == 4 %}active{% endif %}" href="{{ url_for('wizard', step=4) }}">4. Расстановка на плане</a>
+</div>
+
 <div class="wiz-card">
   <h2>Быстрое копирование этажей</h2>
   <p class="wiz-muted">{{ suggestion_text }} После создания имена можно изменить кнопкой «ред.» у этажа.</p>
@@ -62,10 +66,6 @@
     <label>Шаблон имени<input name="name_tpl" value="{n} этаж"></label>
     <div class="wiz-actions"><button class="wiz-btn" type="submit">Создать копии</button></div>
   </form>
-</div>
-active{% endif %}" href="{{ url_for('wizard', step=2) }}">2. Этажи и планы</a>
-  <a class="wiz-step {% if step == 3 %}active{% endif %}" href="{{ url_for('wizard', step=3) }}">3. Камеры по этажам</a>
-  <a class="wiz-step {% if step == 4 %}active{% endif %}" href="{{ url_for('wizard', step=4) }}">4. Расстановка на плане</a>
 </div>
 
 {% if step == 1 %}

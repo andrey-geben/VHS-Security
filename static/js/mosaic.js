@@ -260,6 +260,18 @@
     button.addEventListener("click", () => sendFsPtz("home", {}));
   });
   document.getElementById("mosaicFsPtzStop")?.addEventListener("click", () => sendFsPtz("stop", {}));
+  document.querySelectorAll("[data-fsptz-focus]").forEach((button) => {
+    button.addEventListener("click", () => sendFsPtz("focus", {
+      direction: Number(button.dataset.fsptzFocus || 0),
+      speed: Number(document.getElementById("mosaicFsSpeed")?.value) || 0.5,
+    }));
+  });
+  document.querySelectorAll("[data-fsptz-iris]").forEach((button) => {
+    button.addEventListener("click", () => sendFsPtz("iris", {
+      direction: Number(button.dataset.fsptzIris || 0),
+      speed: Number(document.getElementById("mosaicFsSpeed")?.value) || 0.5,
+    }));
+  });
   document.querySelectorAll("[data-fsptz-preset-goto]").forEach((button) => {
     button.addEventListener("click", () => {
       const preset = Number(document.getElementById("mosaicFsPreset")?.value);

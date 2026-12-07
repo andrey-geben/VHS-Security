@@ -678,7 +678,7 @@ def viewer_ptz_request(camera_id: str, action: str, payload: dict | None = None)
     token = get_ingest_token()
     if not base or not token:
         return 503, {"ok": False, "error": "Viewer/ключ не настроены"}
-    if action not in ("move", "stop", "home", "invert", "preset/goto", "preset/set", "preset/remove", "info"):
+    if action not in ("move", "stop", "home", "invert", "preset/goto", "preset/set", "preset/remove", "focus", "iris", "info"):
         return 400, {"ok": False, "error": "неизвестное PTZ-действие"}
     try:
         response = requests.post(

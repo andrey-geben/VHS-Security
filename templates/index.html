@@ -164,7 +164,7 @@ body[data-role="viewer"] .camera-editor input{pointer-events:none;opacity:.5}
   </div>
 
   <aside class="events-panel">
-    <div class="panel-head"><div><div class="kicker">Оперативный журнал</div><h2>События</h2></div><div class="panel-tools"><span id="eventCount">0</span><button type="button" class="event-clear admin-only" id="clearEvents" title="Очистить журнал этажа">Очистить</button></div></div>
+    <div class="panel-head"><div><div class="kicker">Оперативный журнал</div><h2>События</h2></div><div class="panel-tools"><select id="eventTypeFilter" title="Фильтр по объекту"><option value="">Все объекты</option><option value="person">Люди</option><option value="vehicle">Транспорт</option><option value="plate">Номера</option><option value="animal">Животные</option><option value="other">Прочее</option></select><span id="eventCount">0</span><button type="button" class="event-clear admin-only" id="clearEvents" title="Очистить журнал этажа">Очистить</button></div></div>
     <div class="event-filter" id="eventFilterBar" hidden><span id="eventFilterName">Камера</span><button type="button" id="clearEventFilter" title="Показать все события">×</button></div>
     <div id="eventList" class="event-list"><p class="muted">Нет событий. Нажмите «Обновить события».</p></div>
     <div class="panel-foot"><span id="lastSync">—</span><span id="eventSource" style="margin-left:10px;font-size:11px;color:#8fa8ba">источник: —</span><a href="{{ url_for('settings') }}">Настройки</a></div>
@@ -176,7 +176,7 @@ body[data-role="viewer"] .camera-editor input{pointer-events:none;opacity:.5}
     <div class="snapshot-head"><div><div class="kicker">Событие</div><h2>Снепшот</h2></div><button type="button" class="ce-close" id="snapshotClose">×</button></div>
     <p class="muted" id="snapshotCaption">Снимок из VHS-Viewer</p>
     <img id="snapshotImage" alt="Снепшот события">
-    <div class="snapshot-actions"><a class="button" id="snapshotDownload" download>Скачать</a><a class="ghost" id="snapshotOpen" target="_blank" rel="noopener">Открыть</a></div>
+    <div class="snapshot-actions"><button type="button" class="ghost" id="snapshotZoomOut">−</button><button type="button" class="ghost" id="snapshotZoomReset">1:1</button><button type="button" class="ghost" id="snapshotZoomIn">+</button><a class="button" id="snapshotDownload" download>Скачать</a><a class="ghost" id="snapshotOpen" target="_blank" rel="noopener">Открыть</a></div>
     <div class="snapshot-error" id="snapshotError" hidden></div>
   </div>
 </div>

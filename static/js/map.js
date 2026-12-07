@@ -1,6 +1,6 @@
 const CSRF = window.CSRF_TOKEN;
 const READ_ONLY = window.USER_ROLE !== "admin";
-const state = { floorId: null, data: null, busy: false, selectedId: null, selectedEventId: null, highlightEventId: null, highlightCameraId: null, cameraFilter: null, wallMode: false, wallStart: null, wallPreview: null, zoom: 1, panX: 0, panY: 0, panning: null };
+const state = { floorId: null, data: null, busy: false, selectedId: null, selectedEventId: null, highlightEventId: null, highlightCameraId: null, cameraFilter: null, eventType: "", snapshotZoom: 1, wallMode: false, wallStart: null, wallPreview: null, zoom: 1, panX: 0, panY: 0, panning: null };
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -854,6 +854,13 @@ async function saveSchedule() {
 
 function closeSchedule() { $("#scheduleModal").hidden = true; }
 
+function applySnapshotZoom() {
+  const image = $("#snapshotImage");
+  if (!image) return;
+  image.style.transform = `scale(${state.snapshotZoom})`;
+  image.style.cursor = state.snapshotZoom > 1 ? "zoom-out" : "zoom-in";
+}
+
 function openSnapshot(eventId) {
   const event = (state.data?.floor?.events || []).find((e) => String(e.id) === String(eventId));
   if (!event?.snapshot_endpoint) { setStatus("У события нет снепшота."); return; }
@@ -865,8 +872,23 @@ function openSnapshot(eventId) {
   image.src = src;
   $("#snapshotDownload").href = src;
   $("#snapshotOpen").href = src;
+  state.snapshotZoom = 1;
+  applySnapshotZoom();
   $("#snapshotModal").hidden = false;
 }
+
+$("#snapshotZoomIn")?.addEventListener("click", () => { state.snapshotZoom = Math.min(6, state.snapshotZoom * 1.3); applySnapshotZoom(); });
+$("#snapshotZoomOut")?.addEventListener("click", () => { state.snapshotZoom = Math.max(0.4, state.snapshotZoom / 1.3); applySnapshotZoom(); });
+$("#snapshotZoomReset")?.addEventListener("click", () => { state.snapshotZoom = 1; applySnapshotZoom(); });
+$("#snapshotImage")?.addEventListener("click", () => {
+  state.snapshotZoom = state.snapshotZoom > 1 ? 1 : 2;
+  applySnapshotZoom();
+});
+$("#snapshotImage")?.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  state.snapshotZoom = Math.max(0.4, Math.min(6, state.snapshotZoom * (event.deltaY < 0 ? 1.15 : 0.87)));
+  applySnapshotZoom();
+}, { passive: false });
 
 function closeSnapshot() {
   $("#snapshotModal").hidden = true;
@@ -911,9 +933,14 @@ function selectEvent(eventId) {
 
 function renderEvents() {
   const allEvents = state.data.floor.events || [];
-  const events = state.cameraFilter
-    ? allEvents.filter((e) => String(e.camera_id) === String(state.cameraFilter))
-    : allEvents;
+  const type = state.eventType;
+  const events = allEvents.filter((e) => {
+    if (state.cameraFilter && String(e.camera_id) !== String(state.cameraFilter)) return false;
+    if (!type) return true;
+    const category = String(e.object_class || e.event_type || "").toLowerCase();
+    if (type === "other") return !["person", "vehicle", "plate", "animal"].includes(category);
+    return category === type;
+  });
   const list = $("#eventList");
   $("#eventCount").textContent = events.length;
   if (state.cameraFilter) {
@@ -1335,3 +1362,13 @@ loadState(initialFloorParam ? Number(initialFloorParam) : undefined);
 setInterval(() => {
   if (!document.querySelector(".marker.dragging, .marker.rotating")) loadState(state.floorId);
 }, 15000);
+
+
+state.eventType = state.eventType || "";
+const _eventTypeFilter = document.getElementById("eventTypeFilter");
+if (_eventTypeFilter) {
+  _eventTypeFilter.addEventListener("change", (event) => {
+    state.eventType = event.target.value;
+    renderEvents();
+  });
+}

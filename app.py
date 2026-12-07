@@ -3777,6 +3777,46 @@ def _auto_link_camera_zone(db, camera_id: int, floor_id: int) -> None:
             return
 
 
+def _image_size(path: Path):
+    """Размер PNG/JPEG без внешних библиотек."""
+    try:
+        data = path.read_bytes()[:200000]
+    except OSError:
+        return 0, 0
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        if len(data) >= 24:
+            return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        return 0, 0
+    if data[:2] == b"\xff\xd8":
+        index = 2
+        while index + 9 < len(data):
+            if data[index] != 0xFF:
+                index += 1
+                continue
+            marker = data[index + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                height = int.from_bytes(data[index + 5:index + 7], "big")
+                width = int.from_bytes(data[index + 7:index + 9], "big")
+                return width, height
+            length = int.from_bytes(data[index + 2:index + 4], "big")
+            index += 2 + length
+    return 0, 0
+
+
+def _floor_plan_ratio(floor) -> float:
+    """Отношение высоты плана к ширине (для пересчёта % в метры)."""
+    width = int(floor.get("plan_width") or 0)
+    height = int(floor.get("plan_height") or 0)
+    if width > 0 and height > 0:
+        return height / width
+    filename = floor.get("plan_filename")
+    if filename:
+        real_width, real_height = _image_size(PLAN_DIR / filename)
+        if real_width > 0 and real_height > 0:
+            return real_height / real_width
+    return 1.0
+
+
 def _point_in_polygon(x: float, y: float, points: list) -> bool:
     inside = False
     j = len(points) - 1
@@ -3791,6 +3831,42 @@ def _point_in_polygon(x: float, y: float, points: list) -> bool:
             inside = not inside
         j = i
     return inside
+
+
+@app.post("/api/floors/<int:floor_id>/calibrate")
+@admin_required
+def api_floor_calibrate(floor_id: int):
+    data = request.get_json(silent=True) or {}
+    try:
+        x1, y1 = float(data.get("x1")), float(data.get("y1"))
+        x2, y2 = float(data.get("x2")), float(data.get("y2"))
+        distance_m = float(data.get("distance_m"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "нужны координаты отрезка и расстояние"}), 400
+    if distance_m <= 0:
+        return jsonify({"error": "расстояние должно быть больше нуля"}), 400
+    db = get_db()
+    floor = db.execute("SELECT * FROM floors WHERE id=?", (floor_id,)).fetchone()
+    if not floor:
+        return jsonify({"error": "этаж не найден"}), 404
+    ratio = _floor_plan_ratio(dict(floor))
+    dx = x2 - x1
+    dy = (y2 - y1) * ratio
+    length_percent = math.hypot(dx, dy)
+    if length_percent < 0.5:
+        return jsonify({"error": "отрезок слишком короткий"}), 400
+    real_width_m = distance_m * 100.0 / length_percent
+    real_width_m = max(1.0, min(10000.0, real_width_m))
+    width, height = _image_size(PLAN_DIR / floor["plan_filename"]) if floor["plan_filename"] else (0, 0)
+    db.execute(
+        "UPDATE floors SET real_width_m=?, plan_width=?, plan_height=? WHERE id=?",
+        (real_width_m, width, height, floor_id),
+    )
+    db.commit()
+    return jsonify({
+        "ok": True, "floor_id": floor_id, "real_width_m": round(real_width_m, 3),
+        "plan_width": width, "plan_height": height,
+    })
 
 
 @app.post("/api/floors/<int:floor_id>/scale")

@@ -743,6 +743,27 @@
       setStatus("Стена-контур добавлена.");
       return;
     }
+    if (state.drawMode === "calibrate") {
+      if (state.drawPoints.length < 2) { setStatus("Нужны две точки."); return; }
+      const [a, b] = state.drawPoints;
+      const answer = window.prompt("Реальное расстояние между точками, м:", "10");
+      const distance = Number(String(answer || "").replace(",", "."));
+      if (!distance || distance <= 0) { setStatus("Расстояние не задано."); return; }
+      try {
+        const result = await api(`/api/floors/${state.floorId}/calibrate`, {
+          method: "POST",
+          body: JSON.stringify({ x1: a[0], y1: a[1], x2: b[0], y2: b[1], distance_m: distance }),
+        });
+        const floor = selectedFloor();
+        if (floor) floor.real_width_m = result.real_width_m;
+        resetWallDrawing();
+        renderScaleGrid();
+        setStatus(`Калибровка: ширина плана ${result.real_width_m} м.`);
+      } catch (error) {
+        setStatus(`Ошибка калибровки: ${error.message}`);
+      }
+      return;
+    }
     if (state.drawMode === "zone-edit") {
       if (state.drawPoints.length < 3) { setStatus("Нужно минимум 3 точки."); return; }
       try {
@@ -829,6 +850,17 @@
     $("#setupStage").classList.add("wall-drawing");
     setStatus("Кликайте точки контура, затем «Завершить».");
   });
+  $("#setupCalibrate")?.addEventListener("click", () => {
+    resetWallDrawing();
+    state.drawMode = "calibrate";
+    state.drawPoints = [];
+    $("#setupWallFinish").hidden = false;
+    $("#setupWallCancel").hidden = false;
+    $("#setupStage").classList.add("wall-drawing");
+    renderWallLayer();
+    setStatus("Кликните две точки отрезка известной длины, затем «Завершить».");
+  });
+
   $("#setupZoneEdit")?.addEventListener("click", () => {
     const select = $("#setupZoneSelect");
     const zoneId = select?.value;

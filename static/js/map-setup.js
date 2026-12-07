@@ -963,10 +963,9 @@
   });
 
   $("#setupFloor").addEventListener("change", (event) => {
-    state.floorId = Number(event.target.value);
-    resetWallDrawing();
-    renderPlan();
-    renderWallLayer();
+    const floorId = event.target.value;
+    if (!floorId) return;
+    window.location.href = "/map-setup?floor_id=" + encodeURIComponent(floorId);
   });
 
   $("#geoFootprintDraw").addEventListener("click", () => {

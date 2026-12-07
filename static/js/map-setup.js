@@ -396,6 +396,7 @@
     if (isTerritory()) {
       $("#setupCalibrate").hidden = true;
       $("#setupMeasure").hidden = false;
+      $("#setupCellsLabel").hidden = false;
       const stepInput = $("#setupGridStep");
       if (stepInput && Number(stepInput.value) < 5) stepInput.value = "10";
       const scaleInfo = $("#setupScaleInfo");
@@ -413,6 +414,7 @@
     }
     $("#setupCalibrate").hidden = false;
     $("#setupMeasure").hidden = true;
+    $("#setupCellsLabel").hidden = true;
     $("#setupStage").hidden = false;
     $("#setupGeoStage").hidden = true;
     $("#geoBuildingTools").hidden = true;
@@ -1197,7 +1199,7 @@
     grid.style.backgroundSize = stepPx + "px " + stepPx + "px";
     grid.title = "Сетка: шаг " + stepM + " м (ширина плана " + meters + " м)";
     const info = $("#setupScaleInfo");
-    if (info) info.textContent = "1 клетка = " + stepM + " м · план " + meters + " м";
+    if (info) info.textContent = "1 клетка = " + stepM + " м · " + Math.round(stepM * stepM) + " м² · план " + meters + " м";
   }
 
   async function saveFloorScale() {
@@ -1319,7 +1321,10 @@
     const meters = a.distanceTo(b);
     state.measureLine = window.L.polyline([a, b], { color: "#f0b429", weight: 3, dashArray: "8 6" }).addTo(state.geoMap);
     state.measureLine.bindPopup((meters >= 1000 ? (meters / 1000).toFixed(2) + " км" : Math.round(meters) + " м")).openPopup();
-    const cell = Math.max(1, Math.round(meters));
+    const cellsInput = Number($("#setupCellsPerSegment")?.value) || 10;
+    const cells = Math.max(1, Math.min(50, Math.round(cellsInput)));
+    const cellRaw = meters / cells;
+    const cell = Math.max(0.5, Math.round(cellRaw * 10) / 10);
     const stepInput = $("#setupGridStep");
     if (stepInput) stepInput.value = String(cell);
     state.gridEnabled = true;
@@ -1328,8 +1333,9 @@
     localStorage.setItem("vhsGridEnabled", "1");
     renderGeoGrid();
     const info = $("#setupScaleInfo");
-    if (info) info.textContent = "1 клетка = " + cell + " м";
-    setStatus("Расстояние: " + (meters >= 1000 ? (meters / 1000).toFixed(2) + " км" : Math.round(meters) + " м") + ". Клетка сетки = " + cell + " м.");
+    const area = cell * cell;
+    if (info) info.textContent = "1 клетка = " + cell + " м · " + (area >= 10000 ? (area / 10000).toFixed(2) + " га" : Math.round(area) + " м²");
+    setStatus("Расстояние: " + (meters >= 1000 ? (meters / 1000).toFixed(2) + " км" : Math.round(meters) + " м") + ". Клетка = " + cell + " м (" + (area >= 10000 ? (area / 10000).toFixed(2) + " га" : Math.round(area) + " м²") + ").");
     state.measurePoints = [];
     return true;
   }

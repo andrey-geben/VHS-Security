@@ -40,13 +40,16 @@
         <label>Сетка, м
           <span class="grid-stepper">
             <button type="button" id="gridMinus" title="Уменьшить клетку">−</button>
-            <input type="number" id="setupGridStep" min="1" max="50" step="1" value="1">
+            <input type="number" id="setupGridStep" min="0.5" max="500" step="0.5" value="1">
             <button type="button" id="gridPlus" title="Увеличить клетку">+</button>
           </span>
         </label>
         <button type="button" class="ghost" id="setupSaveScale">Применить масштаб</button>
         <button type="button" class="ghost" id="setupCalibrate" title="Провести отрезок известной длины и задать метры">Калибровка по отрезку</button>
         <button type="button" class="ghost" id="setupMeasure" title="Измерить расстояние по карте" hidden>Измерить расстояние</button>
+        <label id="setupCellsLabel" hidden>Клеток на отрезке
+          <input type="number" id="setupCellsPerSegment" min="1" max="50" step="1" value="10" style="width:70px">
+        </label>
         <span class="zoom-tools">
           <button type="button" class="ghost" id="setupZoomOut" title="Уменьшить">−</button>
           <span class="muted" id="setupZoomLabel">100%</span>

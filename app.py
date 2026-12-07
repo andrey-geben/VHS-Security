@@ -2456,6 +2456,7 @@ def wizard():
         cameras=cameras,
         streamer_url=get_streamer_url(),
         has_streamer_token=bool(get_streamer_token()),
+        error=(request.args.get("error") or "").strip(),
     )
 
 
@@ -2498,9 +2499,26 @@ def wizard_object():
 
     if streamer_url:
         try:
+            check = requests.get(
+                streamer_url + "/api/integration/streams",
+                headers={"X-VHS-Key": streamer_token},
+                timeout=8,
+            )
+            if check.status_code != 200:
+                return redirect(url_for(
+                    "wizard", step=1,
+                    error="Streamer отклонил ключ (HTTP %s). Проверьте ключ интеграции." % check.status_code,
+                ))
+        except Exception as exc:
+            return redirect(url_for(
+                "wizard", step=1, error="Streamer недоступен: %s" % exc,
+            ))
+        try:
             sync_streamer_streams(_default_floor_id())
-        except Exception:
-            pass
+        except Exception as exc:
+            return redirect(url_for(
+                "wizard", step=1, error="Ошибка импорта камер: %s" % exc,
+            ))
     return redirect(url_for("wizard", step=2))
 
 

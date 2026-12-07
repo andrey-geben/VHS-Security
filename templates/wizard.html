@@ -12,6 +12,7 @@
   .wiz-grid input{padding:8px;background:#0a141b;border:1px solid #2a4152;border-radius:6px;color:#dceff5}
   .wiz-btn{padding:9px 16px;background:#1d6f8b;border:none;border-radius:8px;color:#fff;cursor:pointer}
   .wiz-muted{color:#7f95a5;font-size:12px}
+  .wiz-error{padding:10px 12px;border:1px solid #a33;border-radius:8px;background:#2a1418;color:#ffb4b4;margin-bottom:12px}
   .wiz-floors{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
   .wiz-floor{border:1px dashed #2a4152;border-radius:10px;padding:10px;min-height:110px;background:#0b161d}
   .wiz-floor.over{border-color:#49c6d4;background:#10222b}
@@ -36,6 +37,9 @@
 
 {% if step == 1 %}
 <form class="wiz-card" method="post" action="{{ url_for('wizard_object') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+  {% if error %}<div class="wiz-error">{{ error }}</div>{% endif %}
   <h2>Объект</h2>
   <div class="wiz-search">
     <input id="addr-query" placeholder="Например: Нижний Тагил, Садовая 52" autocomplete="off">
@@ -111,6 +115,8 @@
 <div class="wiz-card">
   <h2>Этажи и планы</h2>
   <form method="post" action="{{ url_for('wizard_floor') }}" enctype="multipart/form-data" class="wiz-grid">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
     <input type="hidden" name="building_id" value="{{ building.id }}">
     <label>Название<input name="name" placeholder="4 этаж" required></label>
     <label>Уровень<input name="level" type="number" value="{{ floors|length + 1 }}"></label>
@@ -127,6 +133,8 @@
       <p class="wiz-muted">План не загружен</p>
       {% endif %}
       <form method="post" action="{{ url_for('wizard_floor_plan', floor_id=floor.id) }}" enctype="multipart/form-data" style="margin-top:8px">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
         <input type="file" name="plan" accept=".png,.jpg,.jpeg,.webp,.svg">
         <button class="wiz-btn" type="submit">Загрузить план</button>
       </form>
@@ -187,7 +195,7 @@ function bindDnD(){
       var form = new FormData();
       form.append('camera_id', id);
       form.append('floor_id', zone.dataset.floor);
-      fetch('{{ url_for("wizard_camera_floor") }}', {method:'POST', body:form})
+      fetch('{{ url_for("wizard_camera_floor") }}', {method:'POST', headers:{'X-CSRF-Token': window.CSRF_TOKEN}, body:form})
         .then(function(){ window.location.reload(); });
     });
   });

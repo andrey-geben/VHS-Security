@@ -98,3 +98,10 @@ body.mosaic-body main{flex:1 1 auto;min-height:0;height:auto;overflow:hidden}
   .mosaic-controls{gap:5px}
   .mosaic-legend{display:none}
 }
+
+
+.mosaic-fs-ptz-speed{display:flex;align-items:center;gap:8px;font-size:12px;color:#9fb4c4;margin-top:8px}
+.mosaic-fs-ptz-speed input{flex:1}
+.mosaic-fs-ptz-presets{display:flex;gap:6px;margin-top:8px}
+.mosaic-fs-ptz-presets input{width:56px;padding:6px;background:#0a141b;border:1px solid #2a4152;border-radius:6px;color:#dceff5}
+.mosaic-fs-ptz-presets button{flex:1;padding:7px 8px;font-size:11px}

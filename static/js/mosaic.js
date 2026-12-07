@@ -146,12 +146,14 @@
   }
 
   async function openMosaicFullscreen(camera) {
-    if (!camera || fsCameraId === String(camera.camera_ref || camera.id)) return;
+    if (!camera) return;
     const root = document.getElementById("mosaicFullscreen");
     const video = document.getElementById("mosaicFsVideo");
     const title = document.getElementById("mosaicFsTitle");
     const error = document.getElementById("mosaicFsError");
     if (!root || !video || !title || !error) return;
+    root.classList.add("open");
+    if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
 
     if (fsPlayer) {
       try { fsPlayer.close(); } catch (e) {}
@@ -161,7 +163,11 @@
     title.textContent = `${camera.name}${camera.building_name ? " · " + camera.building_name : ""}${camera.floor_name ? " · " + camera.floor_name : ""}`;
     const fsPtz = document.getElementById("mosaicFsPtz");
     const ptzId = fsCameraId;
-    if (!ptzCaps[ptzId]) await loadPtzCapabilities(true);
+    try {
+      if (!ptzCaps[ptzId]) await loadPtzCapabilities(true);
+    } catch (ptzError) {
+      setFsPtzStatus("PTZ недоступен");
+    }
     if (fsPtz) {
       fsPtz.hidden = !ptzCaps[ptzId];
       fsPtz.onclick = () => toggleFsPtzPanel();
@@ -232,18 +238,34 @@
   document.querySelectorAll("[data-fsptz-move]").forEach((button) => {
     button.addEventListener("click", () => {
       const [x, y] = String(button.dataset.fsptzMove || "0,0").split(",").map(Number);
-      sendFsPtz("move", { pan: x, tilt: -y, zoom: 0, duration: 0.35 });
+      sendFsPtz("move", { pan: x, tilt: -y, zoom: 0, duration: 0.35, speed: Number(document.getElementById("mosaicFsSpeed")?.value) || 0.5 });
     });
   });
   document.querySelectorAll("[data-fsptz-zoom]").forEach((button) => {
     button.addEventListener("click", () => sendFsPtz("move", {
       pan: 0, tilt: 0, zoom: Number(button.dataset.fsptzZoom || 0), duration: 0.35,
+      speed: Number(document.getElementById("mosaicFsSpeed")?.value) || 0.5,
     }));
   });
   document.querySelectorAll("[data-fsptz-home]").forEach((button) => {
     button.addEventListener("click", () => sendFsPtz("home", {}));
   });
   document.getElementById("mosaicFsPtzStop")?.addEventListener("click", () => sendFsPtz("stop", {}));
+  document.querySelectorAll("[data-fsptz-preset-goto]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const preset = Number(document.getElementById("mosaicFsPreset")?.value);
+      if (!preset) { setFsPtzStatus("Укажите номер пресета"); return; }
+      sendFsPtz("preset/goto", { preset: preset });
+    });
+  });
+  document.querySelectorAll("[data-fsptz-preset-save]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const preset = Number(document.getElementById("mosaicFsPreset")?.value);
+      if (!preset) { setFsPtzStatus("Укажите номер пресета"); return; }
+      const name = window.prompt("Название пресета:", "Пресет " + preset) || ("Пресет " + preset);
+      sendFsPtz("preset/set", { preset: preset, name: name });
+    });
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && document.getElementById("mosaicFullscreen")?.classList.contains("open")) {
       closeMosaicFullscreen();

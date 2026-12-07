@@ -66,6 +66,14 @@
         <button type="button" data-fsptz-zoom="1">＋</button>
         <button type="button" data-fsptz-zoom="-1">−</button>
       </div>
+      <label class="mosaic-fs-ptz-speed">Скорость
+        <input type="range" id="mosaicFsSpeed" min="0.1" max="1" step="0.1" value="0.5">
+      </label>
+      <div class="mosaic-fs-ptz-presets">
+        <input type="number" id="mosaicFsPreset" min="1" max="255" placeholder="№">
+        <button type="button" data-fsptz-preset-goto>Перейти</button>
+        <button type="button" data-fsptz-preset-save>Сохранить</button>
+      </div>
       <button type="button" class="mosaic-fs-ptz-invert" id="mosaicFsPtzInvert">Инверсия: выкл</button>
       <button type="button" class="mosaic-fs-ptz-stop" id="mosaicFsPtzStop">Стоп</button>
       <div class="mosaic-fs-ptz-status" id="mosaicFsPtzStatus"></div>

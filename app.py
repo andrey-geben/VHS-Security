@@ -4466,6 +4466,45 @@ def _ingest_viewer_event(ev: dict, floor_id: int | None = None):
     return cam["id"]
 
 
+@app.get("/api/integration/viewer/objects")
+def integration_viewer_objects():
+    """Объекты, этажи, зоны и камеры для Viewer (чтение, X-Ingest-Token)."""
+    if not get_ingest_token():
+        return jsonify({"error": "ingest disabled"}), 503
+    token = (request.headers.get("X-VHS-Key") or request.headers.get("X-Ingest-Token") or "")
+    if not hmac.compare_digest(token, get_ingest_token()):
+        return jsonify({"error": "unauthorized"}), 401
+    buildings = rows("SELECT id, name, address, kind, center_lat, center_lon, geo_zoom FROM buildings")
+    floors = rows(
+        "SELECT f.id, f.building_id, f.name, f.level, f.real_width_m, f.plan_filename, b.name AS building_name "
+        "FROM floors f LEFT JOIN buildings b ON b.id=f.building_id ORDER BY f.building_id, f.level"
+    )
+    zones = []
+    for zone in rows("SELECT id, floor_id, name, geometry_json, armed FROM zones ORDER BY id"):
+        try:
+            points = json.loads(zone.get("geometry_json") or "[]")
+        except ValueError:
+            points = []
+        zones.append({
+            "id": zone["id"], "floor_id": zone["floor_id"], "name": zone["name"],
+            "armed": bool(zone.get("armed")), "points": points,
+        })
+    cameras = rows(
+        "SELECT c.id, c.camera_ref, c.name, c.floor_id, c.zone_id, c.enabled, c.source_url "
+        "FROM cameras c ORDER BY c.floor_id, c.name"
+    )
+    for camera in cameras:
+        camera["stream_id"] = str(camera.get("camera_ref") or "")
+    return jsonify({
+        "ok": True,
+        "buildings": buildings,
+        "floors": floors,
+        "zones": zones,
+        "cameras": cameras,
+        "source": "security",
+    })
+
+
 @app.post("/api/integrations/viewer/events")
 def viewer_event_ingest():
     """Приём событий от VHS-Viewer (machine-to-machine, X-Ingest-Token)."""

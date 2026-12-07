@@ -111,3 +111,8 @@ body.mosaic-body main{flex:1 1 auto;min-height:0;height:auto;overflow:hidden}
 
 .mosaic-fs-ptz-focus{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11px;color:#9fb4c4}
 .mosaic-fs-ptz-focus button{flex:1;padding:6px;font-size:12px}
+
+
+.mosaic-grid[data-count="1"] .mosaic-tile{height:calc(100vh - 250px)}
+.mosaic-grid[data-count="2"] .mosaic-tile{height:calc(50vh - 130px)}
+.mosaic-grid[data-count="1"],.mosaic-grid[data-count="2"]{grid-template-columns:1fr}

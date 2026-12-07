@@ -520,6 +520,7 @@
     section.className = "mosaic-group";
     const grid = document.createElement("div");
     grid.className = "mosaic-grid";
+    grid.dataset.count = String(cameras.length);
     grid.style.setProperty("--cols", state.cols);
     grid.style.setProperty("--rows", state.rows);
 
@@ -533,7 +534,6 @@
         <div class="mosaic-placeholder">${camera.stream_url ? "Подключение…" : "Поток не назначен"}</div>
         <span class="mosaic-state">снята</span>
         <span class="mosaic-badge" hidden>Событие</span>
-        <button type="button" class="mosaic-ptz-btn" title="Управление PTZ">PTZ</button>
         <div class="mosaic-overlay">
           <b class="mosaic-name">${esc(camera.name)}</b>
           <span class="mosaic-meta">${esc(camera.building_name || "")} · ${esc(camera.floor_name || "")}${camera.zone_name ? ` · ${esc(camera.zone_name)}` : ""}</span>
@@ -544,11 +544,6 @@
       }
       updateTile(tile, camera);
       tile.addEventListener("click", () => openMosaicFullscreen(state.cameraById.get(String(camera.id)) || camera));
-      const ptzButton = tile.querySelector(".mosaic-ptz-btn");
-      if (ptzButton) ptzButton.addEventListener("click", (event) => {
-        event.stopPropagation();
-        openSecurityPtz(String(camera.camera_ref || camera.id), camera.name);
-      });
       tile.title = "Открыть камеру на весь экран";
       grid.appendChild(tile);
       connectTile(tile, camera);

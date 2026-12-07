@@ -94,34 +94,10 @@
   </div>
 </div>
 
-<div class="mosaic-ptz-overlay" id="mosaicPtzOverlay">
-  <div class="mosaic-ptz-card">
-    <div class="mosaic-ptz-head">
-      <b id="mosaicPtzTitle">PTZ</b>
-      <button type="button" id="mosaicPtzClose">✕</button>
-    </div>
-    <div class="mosaic-ptz-grid">
-      <button type="button" data-mptz-move="-1,1">↖</button>
-      <button type="button" data-mptz-move="0,1">↑</button>
-      <button type="button" data-mptz-move="1,1">↗</button>
-      <button type="button" data-mptz-move="-1,0">←</button>
-      <button type="button" data-mptz-home>⌂</button>
-      <button type="button" data-mptz-move="1,0">→</button>
-      <button type="button" data-mptz-move="-1,-1">↙</button>
-      <button type="button" data-mptz-move="0,-1">↓</button>
-      <button type="button" data-mptz-move="1,-1">↘</button>
-    </div>
-    <div class="mosaic-ptz-zoom">
-      <button type="button" data-mptz-zoom="1">＋</button>
-      <button type="button" data-mptz-zoom="-1">−</button>
-    </div>
-    <button type="button" class="mosaic-ptz-invert" id="mosaicPtzInvert">Инверсия: выкл</button>
-    <button type="button" class="mosaic-ptz-stop" id="mosaicPtzStop">Стоп</button>
-    <div class="mosaic-ptz-status" id="mosaicPtzStatus"></div>
-  </div>
+
 </div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/whep-player.js') }}"></script>
-<script src="{{ url_for('static', filename='js/mosaic.js') }}?v=8"></script>
+<script src="{{ url_for('static', filename='js/mosaic.js') }}?v=9"></script>
 {% endblock %}

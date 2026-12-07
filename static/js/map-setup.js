@@ -384,9 +384,11 @@
     $("#setupGeoStage").hidden = true;
     $("#geoBuildingTools").hidden = true;
     $("#geoCameraTools").hidden = true;
-    $("#floorCameraTools").hidden = true;
+    if (state.floorSelected && String(state.floorSelected.floor_id) !== String(state.floorId)) {
+      state.floorSelected = null;
+    }
+    $("#floorCameraTools").hidden = !state.floorSelected;
     state.geoSelected = null;
-    state.floorSelected = null;
     if (!floor) {
       image.hidden = true;
       image.removeAttribute("src");
@@ -499,11 +501,13 @@
 
   function bindMarkerDrag(marker, camera) {
     let dragging = false;
+    let moved = false;
     marker.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
       dragging = true;
+      moved = false;
       marker.classList.add("dragging");
       marker.setPointerCapture(event.pointerId);
     });
@@ -514,11 +518,16 @@
       marker.style.top = `${point.y}%`;
       camera.x = point.x;
       camera.y = point.y;
+      moved = true;
     });
     marker.addEventListener("pointerup", async (event) => {
       if (!dragging) return;
       dragging = false;
       marker.classList.remove("dragging");
+      if (!moved) {
+        selectFloorCamera(camera);
+        return;
+      }
       const point = stagePoint(event);
       try {
         const result = await placeCamera(camera.id, state.floorId, point.x, point.y, camera.zone_id || null);

@@ -255,7 +255,7 @@ document.querySelectorAll('.wiz-assign').forEach(function(select){
     <div class="wiz-floor">
       <b>{{ floor.name }}</b>
       <div class="wiz-muted">камер: {{ floor.cameras|length }}</div>
-      <p><a class="wiz-btn" href="{{ url_for('settings', tab='map', floor_id=floor.id) }}">Открыть план</a></p>
+      <p><a class="wiz-btn" href="{{ url_for('map_setup_page', floor_id=floor.id) }}">Открыть план</a></p>
     </div>
     {% endfor %}
   </div>

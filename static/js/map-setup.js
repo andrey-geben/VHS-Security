@@ -977,6 +977,13 @@
         if (first) state.floorId = first.id;
       }
       renderAll();
+      if (!state.floorSelected && !state.geoSelected) {
+        const floorCameras = (state.data.cameras || []).filter(
+          (camera) => String(camera.floor_id) === String(state.floorId)
+            && camera.x !== null && camera.y !== null
+        );
+        if (floorCameras.length === 1) selectFloorCamera(floorCameras[0]);
+      }
     } catch (error) {
       setStatus(`Ошибка загрузки: ${error.message}`);
     }

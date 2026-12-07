@@ -3614,11 +3614,13 @@ def api_geo_search():
 @app.route("/map-setup")
 @admin_required
 def map_setup_page():
-    # Старый адрес оставляем как совместимый редирект на вкладку настроек.
-    args = request.args.to_dict(flat=True)
-    args["tab"] = "map"
-    return redirect(url_for("settings", **args))
-
+    """Редактор карты и расстановки камер — отдельная страница."""
+    return render_template(
+        "map_setup.html",
+        active_tab="map",
+        geo_provider=get_app_setting("geo_map_provider", GEO_MAP_PROVIDER),
+        yandex_key=get_app_setting("yandex_maps_api_key", YANDEX_MAPS_API_KEY),
+    )
 
 @app.post("/settings/maps")
 @admin_required
@@ -3726,8 +3728,19 @@ def api_create_zone(floor_id: int):
         (floor_id, name, json.dumps(clean), time.time()),
     )
     zone_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+    linked = []
+    for camera in db.execute(
+        "SELECT id, name, x, y FROM cameras WHERE floor_id=? AND x IS NOT NULL AND y IS NOT NULL",
+        (floor_id,),
+    ).fetchall():
+        if _point_in_polygon(float(camera["x"]), float(camera["y"]), clean):
+            db.execute("UPDATE cameras SET zone_id=? WHERE id=?", (zone_id, camera["id"]))
+            linked.append(camera["name"])
     db.commit()
-    return jsonify({"ok": True, "zone_id": zone_id, "id": zone_id, "name": name, "points": clean})
+    return jsonify({
+        "ok": True, "zone_id": zone_id, "id": zone_id, "name": name,
+        "points": clean, "linked_cameras": linked,
+    })
 
 
 @app.post("/api/buildings/<int:territory_id>/footprints")

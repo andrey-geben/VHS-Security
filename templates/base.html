@@ -5,14 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}VHS-Security{% endblock %}</title>
   <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <meta name="theme-color" content="#0e1a22">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=9">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile.css') }}?v=1">
   <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
 </head>
 <body data-role="{{ user.role if user else 'viewer' }}">
 <header class="topbar">
   <a class="brand" href="{{ url_for('index') }}"><span class="mark">VS</span><span><b>VHS-Security</b><small>карта · камеры · события</small></span></a>
+  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Меню">☰</button>
   <nav>
     <a href="{{ url_for('index') }}">Карта</a>
     <a href="{{ url_for('mosaic_page') }}">Мозаика</a>
@@ -38,6 +44,18 @@
   </div>
   <nav><a href="{{ url_for('about') }}">О программе</a><a href="{{ url_for('system_page') }}">Система</a></nav>
 </footer>
+<script>
+(function(){
+  var toggle = document.getElementById('nav-toggle');
+  var header = document.querySelector('.topbar');
+  if (toggle && header) toggle.addEventListener('click', function(){ header.classList.toggle('nav-open'); });
+})();
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('/sw.js').catch(function(){});
+  });
+}
+</script>
 <script>window.CSRF_TOKEN = {{ csrf_token()|tojson }}; window.USER_ROLE = {{ (user.role if user else 'viewer')|tojson }}; window.USER_NAME = {{ (user.username if user else '')|tojson }};</script>
 <script>
 (function () {

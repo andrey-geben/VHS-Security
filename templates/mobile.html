@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Оператор — VHS-Security{% endblock %}
+{% block content %}
+<style>
+  .mob-wrap{max-width:900px;margin:0 auto;padding:10px 10px 90px}
+  .mob-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .mob-title{font-size:18px;font-weight:700}
+  .mob-time{font-size:12px;color:#7f95a5}
+  .mob-grid{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:620px){.mob-grid{grid-template-columns:1fr 1fr}}
+  .mob-tile{position:relative;background:#000;border:1px solid #223542;border-radius:12px;overflow:hidden;min-height:200px}
+  .mob-tile video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+  .mob-name{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.55);padding:4px 8px;border-radius:6px;font-size:12px}
+  .mob-state{position:absolute;right:8px;top:8px;font-size:10px;padding:3px 7px;border-radius:10px;background:rgba(0,0,0,.55);color:#9fb4c4}
+  .mob-events{margin-top:14px;background:#0e1a22;border:1px solid #223542;border-radius:12px;padding:10px}
+  .mob-events h2{font-size:14px;margin:0 0 8px}
+  .mob-event{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #17262f;font-size:12px}
+  .mob-event small{color:#7f95a5;white-space:nowrap}
+  .mob-bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px;background:rgba(8,18,26,.96);border-top:1px solid #223542}
+  .mob-bar a{flex:1;text-align:center;padding:10px;border:1px solid #2a4152;border-radius:10px;color:#dceff5;text-decoration:none;font-size:13px}
+</style>
+<div class="mob-wrap">
+  <div class="mob-head">
+    <div>
+      <div class="mob-title">Оператор</div>
+      <div class="mob-time" id="mob-time">—</div>
+    </div>
+    <div class="mob-time" id="mob-status">загрузка…</div>
+  </div>
+  <div class="mob-grid" id="mob-grid">
+    {% for camera in cameras %}
+    <div class="mob-tile">
+      <video autoplay muted playsinline data-stream="{{ camera.stream_url }}"></video>
+      <div class="mob-name">{{ camera.name }}{% if camera.floor_name %} · {{ camera.floor_name }}{% endif %}</div>
+      <div class="mob-state">…</div>
+    </div>
+    {% else %}
+    <div class="mob-tile" style="min-height:120px;display:flex;align-items:center;justify-content:center;color:#7f95a5">
+      Камеры не настроены
+    </div>
+    {% endfor %}
+  </div>
+  <div class="mob-events">
+    <h2>Последние события</h2>
+    <div id="mob-events">—</div>
+  </div>
+</div>
+<div class="mob-bar">
+  <a href="/mosaic">Мозаика</a>
+  <a href="/">Карта</a>
+  <a href="/mobile" onclick="location.reload();return false;">Обновить</a>
+</div>
+<script src="{{ url_for('static', filename='js/whep-player.js') }}"></script>
+<script>
+(function(){
+  const grid = document.getElementById('mob-grid');
+  const status = document.getElementById('mob-status');
+  const eventsBox = document.getElementById('mob-events');
+  const timeBox = document.getElementById('mob-time');
+  const players = [];
+
+  function tick(){ if (timeBox) timeBox.textContent = new Date().toLocaleString('ru-RU'); }
+  tick(); setInterval(tick, 1000);
+
+  function connectTiles(){
+    const tiles = Array.from(document.querySelectorAll('.mob-tile'));
+    const connected = tiles.filter((tile) => tile.querySelector('video[data-stream]'));
+    status.textContent = connected.length ? ('камер: ' + connected.length) : 'нет камер';
+    for (const tile of connected) {
+      const video = tile.querySelector('video');
+      const state = tile.querySelector('.mob-state');
+      const url = video.getAttribute('data-stream');
+      if (window.VHSWhep) {
+        window.VHSWhep.connect(video, url, { onState: (value) => { state.textContent = value; } })
+          .catch(() => { state.textContent = 'нет потока'; });
+      } else {
+        state.textContent = 'плеер не загружен';
+      }
+    }
+  }
+
+  async function loadEvents(){
+    try {
+      const response = await fetch('/api/events?limit=15', {credentials: 'same-origin'});
+      const data = await response.json();
+      const items = data.events || [];
+      eventsBox.innerHTML = items.length ? items.map((event) =>
+        '<div class="mob-event"><small>' + new Date((event.ts || 0) * 1000).toLocaleTimeString('ru-RU') +
+        '</small><span>' + (event.camera_name || event.camera_id || '') + ' — ' +
+        (event.severity || 'info') + '</span></div>').join('') : '<div class="mob-event">событий нет</div>';
+    } catch (error) {
+      eventsBox.textContent = 'ошибка событий';
+    }
+  }
+
+  connectTiles();
+  loadEvents();
+  setInterval(loadEvents, 15000);
+})();
+</script>
+{% endblock %}

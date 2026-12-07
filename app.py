@@ -2418,6 +2418,27 @@ def api_geocode():
         return jsonify({"items": [], "error": str(exc)})
 
 
+@app.get("/mobile")
+@login_required
+def mobile_page():
+    cameras = rows(
+        "SELECT c.id, c.name, c.camera_ref, c.stream_url, c.placed, f.name AS floor_name "
+        "FROM cameras c LEFT JOIN floors f ON f.id=c.floor_id "
+        "WHERE c.stream_url IS NOT NULL AND c.stream_url != '' "
+        "ORDER BY f.level, c.name"
+    )
+    return render_template("mobile.html", cameras=cameras)
+
+
+@app.get("/sw.js")
+def service_worker():
+    data = (Path(app.static_folder) / "sw.js").read_bytes()
+    response = Response(data, mimetype="application/javascript")
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/wizard")
 @admin_required
 def wizard():

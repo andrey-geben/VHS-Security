@@ -1,0 +1,32 @@
+/* Мобильный режим VHS-Security */
+.nav-toggle{display:none;background:transparent;border:1px solid #2a4152;color:#dceff5;border-radius:8px;padding:6px 10px;font-size:16px;cursor:pointer}
+
+@media (max-width: 900px){
+  .nav-toggle{display:inline-block}
+  .topbar{flex-wrap:wrap;gap:8px;padding:10px 12px}
+  .topbar nav{display:none;width:100%;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid #1c2a37}
+  .topbar.nav-open nav{display:flex}
+  .topbar nav a{font-size:12px;padding:6px 8px}
+  main{padding:10px}
+  .workspace{grid-template-columns:1fr!important}
+  .map-setup-layout{grid-template-columns:1fr!important}
+  .camera-tray{max-height:none!important;order:2}
+  .map-setup-panel{order:1}
+  .setup-toolbar{flex-wrap:wrap;gap:6px}
+  .setup-toolbar label{min-width:130px;flex:1 1 130px}
+  .setup-stage{min-height:300px!important;max-height:none!important}
+  .floor-camera-tools{flex-wrap:wrap;gap:6px}
+  .wiz-add-floor{grid-template-columns:1fr!important}
+  .wiz-grid{grid-template-columns:1fr!important}
+  .wiz-list{grid-template-columns:1fr!important}
+  .wiz-floors{grid-template-columns:1fr 1fr!important}
+  .mosaic-grid{grid-template-columns:1fr!important}
+  .events-panel{min-height:auto!important}
+  .footer-monitor{display:none}
+}
+@media (max-width: 480px){
+  h1{font-size:20px!important}
+  .toolbar-actions{flex-wrap:wrap}
+  .zoom-tools{flex-wrap:wrap}
+  .wiz-floors{grid-template-columns:1fr!important}
+}

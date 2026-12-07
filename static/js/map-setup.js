@@ -1,5 +1,5 @@
 (function () {
-  const state = { outOfZone: new Set(), editZoneId: null, editPreview: [], zoom: 1, panX: 0, panY: 0, panMode: false, data: null, buildingId: null, floorId: null, search: "", draggingCamera: null, geoMap: null, geoLayer: null, geoSelected: null, floorSelected: null, drawMode: null, drawPoints: [], zones: [], footprints: [], footprintMode: false, footprintPoints: [] };
+  const state = { outOfZone: new Set(), editZoneId: null, editPreview: [], zoom: 1, panX: 0, panY: 0, panMode: false, gridEnabled: localStorage.getItem("vhsGridEnabled") !== "0", data: null, buildingId: null, floorId: null, search: "", draggingCamera: null, geoMap: null, geoLayer: null, geoSelected: null, floorSelected: null, drawMode: null, drawPoints: [], zones: [], footprints: [], footprintMode: false, footprintPoints: [] };
   const $ = (selector) => document.querySelector(selector);
   const CSRF = window.CSRF_TOKEN;
 
@@ -197,7 +197,9 @@
       // Yandex raster tiles используют EPSG:3395, а Leaflet по умолчанию
       // EPSG:3857. Без этого маркер уезжает на десятки километров.
       if (useYandex) mapOptions.crs = window.L.CRS.EPSG3395;
-      state.geoMap = window.L.map("setupGeoStage", mapOptions).setView(
+      state.geoMap = window.L.map("setupGeoStage", mapOptions);
+      state.geoMap.on("moveend zoomend", () => { renderGeoGrid(); });
+      state.geoMap.setView(
         [Number(building?.center_lat) || 55.751244, Number(building?.center_lon) || 37.618423],
         Number(building?.geo_zoom) || 16,
       );
@@ -1125,7 +1127,7 @@
     const width = $("#setupRealWidth");
     if (width) width.value = meters ? String(meters) : "";
     updateRangeMeters();
-    if (!meters || img.hidden || !img.clientWidth) {
+    if (!state.gridEnabled || !meters || img.hidden || !img.clientWidth) {
       grid.hidden = true;
       return;
     }
@@ -1204,6 +1206,44 @@
     renderMinimap();
   }
 
+
+
+  function renderGeoGrid() {
+    if (!state.geoMap || !window.L) return;
+    if (state.geoGrid) {
+      state.geoMap.removeLayer(state.geoGrid);
+      state.geoGrid = null;
+    }
+    if (!state.gridEnabled) return;
+    const bounds = state.geoMap.getBounds();
+    const center = state.geoMap.getCenter();
+    const latSpan = bounds.getNorth() - bounds.getSouth();
+    const lonSpan = bounds.getEast() - bounds.getWest();
+    const stepInput = Number($("#setupGridStep")?.value) || 1;
+    let stepMeters = Math.max(10, stepInput * 10);
+    const metersPerDegLat = 111320;
+    const metersPerDegLon = 111320 * Math.cos(center.lat * Math.PI / 180);
+    let stepLat = stepMeters / metersPerDegLat;
+    let stepLon = stepMeters / metersPerDegLon;
+    while (latSpan / stepLat > 40) { stepLat *= 2; stepLon *= 2; stepMeters *= 2; }
+    const group = window.L.layerGroup();
+    const startLat = Math.floor(bounds.getSouth() / stepLat) * stepLat;
+    for (let lat = startLat; lat <= bounds.getNorth(); lat += stepLat) {
+      group.addLayer(window.L.polyline(
+        [[lat, bounds.getWest()], [lat, bounds.getEast()]],
+        { color: "#49c6d4", weight: 0.6, opacity: 0.45, interactive: false }
+      ));
+    }
+    const startLon = Math.floor(bounds.getWest() / stepLon) * stepLon;
+    for (let lon = startLon; lon <= bounds.getEast(); lon += stepLon) {
+      group.addLayer(window.L.polyline(
+        [[bounds.getSouth(), lon], [bounds.getNorth(), lon]],
+        { color: "#49c6d4", weight: 0.6, opacity: 0.45, interactive: false }
+      ));
+    }
+    group.addTo(state.geoMap);
+    state.geoGrid = group;
+  }
 
   function renderMinimap() {
     const map = $("#setupMinimap");
@@ -1317,6 +1357,14 @@
     $("#setupRealWidth")?.addEventListener("keydown", (event) => {
       if (event.key === "Enter") { event.preventDefault(); saveFloorScale(); }
     });
+    $("#setupGridToggle")?.addEventListener("change", (event) => {
+      state.gridEnabled = event.target.checked;
+      localStorage.setItem("vhsGridEnabled", state.gridEnabled ? "1" : "0");
+      renderScaleGrid();
+      renderGeoGrid();
+    });
+    if ($("#setupGridToggle")) $("#setupGridToggle").checked = state.gridEnabled;
+
     function nudgeGrid(delta) {
       const input = $("#setupGridStep");
       if (!input) return;

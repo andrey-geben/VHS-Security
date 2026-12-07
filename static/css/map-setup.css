@@ -131,3 +131,7 @@
   position:absolute;border:1px solid #7fe6f5;background:rgba(73,198,212,.18);
   box-shadow:0 0 0 1px rgba(127,230,245,.35);pointer-events:none;
 }
+
+
+.grid-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#9fb4c4}
+.grid-toggle input{width:16px;height:16px;accent-color:#49c6d4}

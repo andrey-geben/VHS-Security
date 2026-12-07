@@ -39,10 +39,22 @@
         <label>Этаж
           <select id="setupFloor"></select>
         </label>
-        <label>Ширина плана, м
+        <label title="Реальная ширина плана в метрах: от стены до стены">Ширина плана, м
           <input type="number" id="setupRealWidth" min="0" max="10000" step="0.1" placeholder="напр. 30" style="width:100px">
         </label>
-        <button type="button" class="ghost" id="setupSaveScale">Масштаб</button>
+        <label>Шаг сетки
+          <select id="setupGridStep">
+            <option value="auto">авто</option>
+            <option value="1">1 м</option>
+            <option value="2">2 м</option>
+            <option value="5">5 м</option>
+            <option value="10">10 м</option>
+            <option value="20">20 м</option>
+            <option value="50">50 м</option>
+          </select>
+        </label>
+        <button type="button" class="ghost" id="setupSaveScale">Применить масштаб</button>
+        <span class="muted" id="setupScaleInfo"></span>
         <span class="setup-status" id="setupStatus">Загрузка…</span>
         <a class="ghost setup-plan-link" id="setupPlanLink" href="{{ url_for('settings') }}" hidden>Загрузить план</a>
         <div class="setup-wall-tools">

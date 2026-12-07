@@ -1058,9 +1058,13 @@
     if (imgRect.width < 50) { setTimeout(renderScaleGrid, 250); return; }
     const widthPx = imgRect.width, heightPx = imgRect.height;
     let stepM = 0, stepPx = 0;
-    for (const candidate of [1, 2, 5, 10, 20, 25, 50, 100, 200, 500]) {
+    const manual = $("#setupGridStep")?.value;
+    const candidates = manual && manual !== "auto"
+      ? [Number(manual)]
+      : [1, 2, 5, 10, 20, 25, 50, 100, 200, 500];
+    for (const candidate of candidates) {
       const px = widthPx * (candidate / meters);
-      if (px >= 28) { stepM = candidate; stepPx = px; break; }
+      if (!manual || manual === "auto" ? px >= 28 : true) { stepM = candidate; stepPx = px; break; }
     }
     if (!stepPx) { grid.hidden = true; return; }
     grid.hidden = false;
@@ -1071,6 +1075,8 @@
     grid.style.height = heightPx + "px";
     grid.style.backgroundSize = stepPx + "px " + stepPx + "px";
     grid.title = "Сетка: шаг " + stepM + " м (ширина плана " + meters + " м)";
+    const info = $("#setupScaleInfo");
+    if (info) info.textContent = "1 клетка = " + stepM + " м · план " + meters + " м";
   }
 
   async function saveFloorScale() {
@@ -1098,6 +1104,7 @@
     $("#setupRealWidth")?.addEventListener("keydown", (event) => {
       if (event.key === "Enter") { event.preventDefault(); saveFloorScale(); }
     });
+    $("#setupGridStep")?.addEventListener("change", renderScaleGrid);
     $("#floorRange")?.addEventListener("input", updateRangeMeters);
     $("#floorRangeRange")?.addEventListener("input", updateRangeMeters);
     window.addEventListener("resize", renderScaleGrid);

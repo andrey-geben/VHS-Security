@@ -964,9 +964,13 @@
       state.footprints = state.data.footprints || [];
       const params = new URLSearchParams(window.location.search);
       const queryBuilding = Number(params.get("building_id"));
-      const queryFloor = Number(params.get("floor_id"));
+      const queryFloor = Number(params.get("floor_id") || params.get("floor"));
       if (queryBuilding) state.buildingId = queryBuilding;
-      if (queryFloor) state.floorId = queryFloor;
+      if (queryFloor) {
+        state.floorId = queryFloor;
+        const floorMatch = state.data.floors.find((f) => String(f.id) === String(queryFloor));
+        if (floorMatch) state.buildingId = floorMatch.building_id;
+      }
       if (!state.buildingId && setupBuildings().length) state.buildingId = setupBuildings()[0].id;
       if (!state.floorId) {
         const first = state.data.floors.find((f) => String(f.building_id) === String(state.buildingId));

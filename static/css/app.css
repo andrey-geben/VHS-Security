@@ -61,4 +61,4 @@ main{max-width:1600px;margin:0 auto;padding:24px}.workspace{display:grid;grid-te
 
 .ce-range-m{margin-left:6px;color:#8fe6f5;font-size:11px}
 
-.cone-blind{fill:rgba(4,12,18,.62);stroke:rgba(90,120,135,.35);stroke-width:.6;pointer-events:none}
+.cone-blind{fill:rgba(255,70,70,.08);stroke:rgba(255,90,90,.45);stroke-width:1;stroke-dasharray:6 4;pointer-events:none}

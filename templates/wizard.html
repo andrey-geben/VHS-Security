@@ -158,7 +158,7 @@ active{% endif %}" href="{{ url_for('wizard', step=2) }}">2. Этажи и пл�
     {% for floor in floors %}
     <div class="wiz-floor">
       <b>{{ floor.name }}</b> <span class="wiz-muted">уровень {{ floor.level }}</span>
-      <button type="button" class="wiz-edit-btn" onclick="var f=this.nextElementSibling; f.style.display = f.style.display==='block' ? 'none' : 'block';">ред.</button>
+      <button type="button" class="wiz-edit-btn" onclick="var f=document.getElementById('floor-edit-{{ floor.id }}'); f.style.display = f.style.display==='block' ? 'none' : 'block';">ред.</button>
       <form method="post" action="{{ url_for('wizard_floor_duplicate', floor_id=floor.id) }}" style="display:inline" onsubmit="this.name.value = prompt('Название нового этажа:', '{{ floor.name }} (копия)') || ''; return !!this.name.value;">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="name" value="">
@@ -171,7 +171,7 @@ active{% endif %}" href="{{ url_for('wizard', step=2) }}">2. Этажи и пл�
         <input type="hidden" name="name_tpl" value="">
         <button type="submit" class="wiz-edit-btn" title="Создать несколько копий сразу">дубль ×N</button>
       </form>
-      <form method="post" action="{{ url_for('wizard_floor_edit', floor_id=floor.id) }}" class="wiz-edit" style="display:none">
+      <form method="post" action="{{ url_for('wizard_floor_edit', floor_id=floor.id) }}" class="wiz-edit" id="floor-edit-{{ floor.id }}" style="display:none">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input name="name" value="{{ floor.name }}" placeholder="Название">
         <input name="level" type="number" value="{{ floor.level }}" placeholder="Уровень">

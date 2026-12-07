@@ -13,6 +13,7 @@ import ipaddress
 import socket
 import concurrent.futures
 import json
+import math
 import os
 import re
 import secrets
@@ -2950,7 +2951,11 @@ def api_position(camera_id: int):
         "UPDATE cameras SET x=?, y=?, angle=?, fov=?, view_range=?, placed=1 WHERE id=?",
         (x, y, angle, fov, view_range, camera_id),
     )
-    get_db().commit()
+    db = get_db()
+    db.commit()
+    row = db.execute("SELECT floor_id FROM cameras WHERE id=?", (camera_id,)).fetchone()
+    if row and row["floor_id"]:
+        _auto_link_camera_zone(db, camera_id, row["floor_id"])
     return jsonify({"ok": True})
 
 
@@ -3687,6 +3692,78 @@ def api_map_setup():
     })
 
 
+def _segment_intersect(a, b, c, d) -> bool:
+    def cross(o, p, q):
+        return (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+
+    d1, d2 = cross(c, d, a), cross(c, d, b)
+    d3, d4 = cross(a, b, c), cross(a, b, d)
+    return ((d1 > 0 > d2) or (d1 < 0 < d2)) and ((d3 > 0 > d4) or (d3 < 0 < d4))
+
+
+def _polygons_intersect(first, second) -> bool:
+    for i in range(len(first)):
+        p1, p2 = first[i], first[(i + 1) % len(first)]
+        for j in range(len(second)):
+            q1, q2 = second[j], second[(j + 1) % len(second)]
+            if _segment_intersect(p1, p2, q1, q2):
+                return True
+    return (
+        _point_in_polygon(first[0][0], first[0][1], second)
+        or _point_in_polygon(second[0][0], second[0][1], first)
+    )
+
+
+def _sector_points(cx, cy, angle, fov, radius, steps=18):
+    points = [(cx, cy)]
+    for index in range(steps + 1):
+        rad = math.radians(angle - fov / 2 + fov * index / steps)
+        points.append((cx + radius * math.cos(rad), cy + radius * math.sin(rad)))
+    return points
+
+
+def _camera_sees_zone(camera: dict, points: list) -> bool:
+    """Камера видит зону: точка установки внутри или сектор обзора пересекает контур."""
+    try:
+        cx = float(camera.get("x"))
+        cy = float(camera.get("y"))
+    except (TypeError, ValueError):
+        return False
+    polygon = []
+    for point in points:
+        try:
+            polygon.append((float(point[0]), float(point[1])))
+        except (TypeError, ValueError, IndexError):
+            continue
+    if len(polygon) < 3:
+        return False
+    if _point_in_polygon(cx, cy, polygon):
+        return True
+    try:
+        angle = float(camera.get("angle") or 0)
+        fov = max(10.0, min(180.0, float(camera.get("fov") or 70)))
+        radius = max(1.0, float(camera.get("view_range") or 35))
+    except (TypeError, ValueError):
+        angle, fov, radius = 0.0, 70.0, 35.0
+    return _polygons_intersect(_sector_points(cx, cy, angle, fov, radius), polygon)
+
+
+def _auto_link_camera_zone(db, camera_id: int, floor_id: int) -> None:
+    """Если камера без зоны — привязать к первой зоне, которую она видит."""
+    camera = db.execute("SELECT * FROM cameras WHERE id=?", (camera_id,)).fetchone()
+    if not camera or camera["zone_id"]:
+        return
+    for zone in db.execute("SELECT * FROM zones WHERE floor_id=?", (floor_id,)).fetchall():
+        try:
+            points = json.loads(zone["geometry_json"] or "[]")
+        except ValueError:
+            continue
+        if _camera_sees_zone(dict(camera), points):
+            db.execute("UPDATE cameras SET zone_id=? WHERE id=?", (zone["id"], camera_id))
+            db.commit()
+            return
+
+
 def _point_in_polygon(x: float, y: float, points: list) -> bool:
     inside = False
     j = len(points) - 1
@@ -3733,7 +3810,7 @@ def api_create_zone(floor_id: int):
         "SELECT id, name, x, y FROM cameras WHERE floor_id=? AND x IS NOT NULL AND y IS NOT NULL",
         (floor_id,),
     ).fetchall():
-        if _point_in_polygon(float(camera["x"]), float(camera["y"]), clean):
+        if _camera_sees_zone(dict(camera), clean):
             db.execute("UPDATE cameras SET zone_id=? WHERE id=?", (zone_id, camera["id"]))
             linked.append(camera["name"])
     db.commit()
@@ -3818,11 +3895,18 @@ def api_place_camera(camera_id: int):
                 points = []
             if len(points) >= 3 and not _point_in_polygon(x, y, points):
                 warning = f"Камера вне контура зоны «{zone['name']}»."
+    _auto_zone = zone_id is None
     get_db().execute(
         "UPDATE cameras SET floor_id=?, x=?, y=?, zone_id=?, placed=1 WHERE id=?",
         (floor_id, x, y, zone_id, camera_id),
     )
-    get_db().commit()
+    db = get_db()
+    db.commit()
+    if _auto_zone:
+        _auto_link_camera_zone(db, camera_id, floor_id)
+        row = db.execute("SELECT zone_id FROM cameras WHERE id=?", (camera_id,)).fetchone()
+        if row:
+            zone_id = row["zone_id"]
     return jsonify({"ok": True, "camera_id": camera_id, "floor_id": floor_id, "x": x, "y": y, "zone_id": zone_id, "warning": warning})
 
 

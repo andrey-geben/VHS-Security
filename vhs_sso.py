@@ -41,3 +41,16 @@ def set_cookie(response, secret: str, username: str, role: str = "admin"):
 def clear_cookie(response):
     response.delete_cookie(COOKIE_NAME, path="/")
     return response
+
+
+def load_token(secret: str, token: str):
+    """Проверить токен из ссылки Streamer."""
+    if not secret or not token:
+        return None
+    try:
+        data = _serializer(secret).loads(token, max_age=MAX_AGE)
+    except (BadSignature, SignatureExpired):
+        return None
+    if not isinstance(data, dict) or not data.get("username"):
+        return None
+    return {"username": str(data["username"]), "role": str(data.get("role", "admin"))}

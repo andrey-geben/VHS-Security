@@ -143,6 +143,13 @@
         <input type="hidden" name="name" value="">
         <button type="submit" class="wiz-edit-btn" title="Создать копию с тем же планом и масштабом">дубль</button>
       </form>
+      <form method="post" action="{{ url_for('wizard_floor_duplicate_many', floor_id=floor.id) }}" style="display:inline" data-floor-name="{{ floor.name }}" onsubmit="return dupMany(this);">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="count" value="">
+        <input type="hidden" name="start" value="">
+        <input type="hidden" name="name_tpl" value="">
+        <button type="submit" class="wiz-edit-btn" title="Создать несколько копий сразу">дубль ×N</button>
+      </form>
       <form method="post" action="{{ url_for('wizard_floor_edit', floor_id=floor.id) }}" class="wiz-edit" style="display:none">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input name="name" value="{{ floor.name }}" placeholder="Название">
@@ -229,6 +236,7 @@ function bindDnD(){
 }
 bindDnD();
 
+
 function sendAssign(form){
   fetch('{{ url_for("wizard_camera_floor") }}', {method:'POST', headers:{'X-CSRF-Token': window.CSRF_TOKEN}, body:form})
     .then(function(r){
@@ -266,4 +274,19 @@ document.querySelectorAll('.wiz-assign').forEach(function(select){
   </div>
 </div>
 {% endif %}
+<script>
+function dupMany(form){
+  var base = form.dataset.floorName || 'Этаж';
+  var count = window.prompt('Сколько копий создать?', '12');
+  if(!count) return false;
+  var template = window.prompt('Шаблон имени, {n} — номер копии:', base + ' {n}');
+  if(template === null) return false;
+  var start = window.prompt('С какого номера начать?', '1');
+  if(start === null) return false;
+  form.count.value = String(parseInt(count, 10) || 1);
+  form.start.value = String(parseInt(start, 10) || 1);
+  form.name_tpl.value = template;
+  return true;
+}
+</script>
 {% endblock %}

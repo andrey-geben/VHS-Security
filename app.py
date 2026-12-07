@@ -2575,6 +2575,65 @@ def wizard_floor():
     return redirect(url_for("wizard", step=2))
 
 
+@app.post("/wizard/floor/<int:floor_id>/duplicate-many")
+@admin_required
+def wizard_floor_duplicate_many(floor_id: int):
+    """Создать N копий этажа: план, масштаб, стены и зоны; имена по шаблону."""
+    db = get_db()
+    floor = db.execute("SELECT * FROM floors WHERE id=?", (floor_id,)).fetchone()
+    if not floor:
+        abort(404)
+    try:
+        count = int(request.form.get("count") or 1)
+    except ValueError:
+        count = 1
+    count = max(1, min(50, count))
+    template = (request.form.get("name_tpl") or "").strip() or (floor["name"] + " {n}")
+    try:
+        start = int(request.form.get("start") or 1)
+    except ValueError:
+        start = 1
+    start = max(1, min(500, start))
+    max_level = db.execute(
+        "SELECT MAX(level) FROM floors WHERE building_id=?", (floor["building_id"],)
+    ).fetchone()[0]
+    level = int(max_level if max_level is not None else floor["level"] or 0)
+    source_plan = floor["plan_filename"] or ""
+    created = []
+    for index in range(1, count + 1):
+        number = start + index - 1
+        name = template.replace("{n}", str(number)) if "{n}" in template else "%s %d" % (template, number)
+        level += 1
+        plan_filename = ""
+        if source_plan:
+            ext = Path(source_plan).suffix.lower() or ".png"
+            target_name = "copy-%s%s" % (uuid.uuid4().hex, ext)
+            try:
+                (PLAN_DIR / target_name).write_bytes((PLAN_DIR / source_plan).read_bytes())
+                plan_filename = target_name
+            except OSError:
+                plan_filename = ""
+        db.execute(
+            "INSERT INTO floors (building_id, name, level, plan_filename, plan_width, plan_height, "
+            "real_width_m, walls_json) VALUES (?,?,?,?,?,?,?,?)",
+            (
+                floor["building_id"], name, level, plan_filename,
+                floor["plan_width"] or 0, floor["plan_height"] or 0,
+                floor["real_width_m"] or 0, floor["walls_json"] or "[]",
+            ),
+        )
+        new_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        for zone in db.execute("SELECT * FROM zones WHERE floor_id=?", (floor_id,)).fetchall():
+            db.execute(
+                "INSERT INTO zones (floor_id, name, geometry_json, armed, schedule_enabled, created_at) "
+                "VALUES (?,?,?,?,?,?)",
+                (new_id, zone["name"], zone["geometry_json"] or "[]", 0, 0, time.time()),
+            )
+        created.append(name)
+    db.commit()
+    return redirect(url_for("wizard", step=2))
+
+
 @app.post("/wizard/floor/<int:floor_id>/duplicate")
 @admin_required
 def wizard_floor_duplicate(floor_id: int):

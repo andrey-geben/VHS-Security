@@ -2364,6 +2364,158 @@ def _inject():
     }
 
 
+
+@app.get("/sso")
+def sso_entry():
+    """Вход в Security по подписанной ссылке из Streamer."""
+    data = vhs_sso.load_token(SSO_SECRET, request.args.get("token", ""))
+    if not data:
+        return redirect(url_for("login"))
+    session["user"] = {"username": data["username"], "role": data.get("role", "admin")}
+    return redirect(url_for("index"))
+
+
+
+
+@app.get("/wizard")
+@admin_required
+def wizard():
+    """Пошаговый мастер настройки объекта."""
+    db = get_db()
+    building = db.execute(
+        "SELECT * FROM buildings WHERE kind='building' ORDER BY id LIMIT 1"
+    ).fetchone()
+    if not building:
+        db.execute("INSERT INTO buildings (name, address) VALUES ('Объект', '')")
+        db.commit()
+        building = db.execute(
+            "SELECT * FROM buildings WHERE kind='building' ORDER BY id LIMIT 1"
+        ).fetchone()
+
+    floors = [dict(row) for row in db.execute(
+        "SELECT * FROM floors WHERE building_id=? ORDER BY level, id", (building["id"],)
+    )]
+    cameras = [dict(row) for row in db.execute("SELECT * FROM cameras ORDER BY name")]
+    floor_names = {row["id"]: row["name"] for row in floors}
+    for camera in cameras:
+        camera["floor_name"] = floor_names.get(camera.get("floor_id"), "")
+    by_floor = {}
+    for camera in cameras:
+        by_floor.setdefault(camera.get("floor_id"), []).append(camera)
+    for floor in floors:
+        floor["cameras"] = by_floor.get(floor["id"], [])
+
+    try:
+        step = max(1, min(4, int(request.args.get("step") or 1)))
+    except ValueError:
+        step = 1
+
+    return render_template(
+        "wizard.html",
+        step=step,
+        building=dict(building),
+        floors=floors,
+        cameras=cameras,
+        streamer_url=get_streamer_url(),
+        streamer_token=get_streamer_token(),
+    )
+
+
+@app.post("/wizard/object")
+@admin_required
+def wizard_object():
+    name = (request.form.get("name") or "").strip()
+    address = (request.form.get("address") or "").strip()
+    try:
+        center_lat = float(request.form.get("center_lat") or 0)
+        center_lon = float(request.form.get("center_lon") or 0)
+        geo_zoom = int(request.form.get("geo_zoom") or 16)
+    except ValueError:
+        center_lat, center_lon, geo_zoom = 0.0, 0.0, 16
+
+    db = get_db()
+    building = db.execute("SELECT id FROM buildings WHERE kind='building' ORDER BY id LIMIT 1").fetchone()
+    if building:
+        db.execute(
+            "UPDATE buildings SET name=?, address=?, center_lat=?, center_lon=?, geo_zoom=? WHERE id=?",
+            (name or "Объект", address, center_lat, center_lon, geo_zoom, building["id"]),
+        )
+    else:
+        db.execute(
+            "INSERT INTO buildings (name, address, center_lat, center_lon, geo_zoom) VALUES (?,?,?,?,?)",
+            (name or "Объект", address, center_lat, center_lon, geo_zoom),
+        )
+
+    streamer_url = (request.form.get("streamer_url") or "").strip().rstrip("/")
+    streamer_token = (request.form.get("streamer_token") or "").strip()
+    for key, value in (("streamer_url", streamer_url), ("streamer_token", streamer_token)):
+        db.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value)
+        )
+    db.commit()
+
+    if streamer_url:
+        try:
+            sync_streamer_streams(_default_floor_id())
+        except Exception:
+            pass
+    return redirect(url_for("wizard", step=2))
+
+
+def _wizard_save_plan(floor_id: int, file):
+    if not file or not file.filename:
+        return
+    ext = Path(file.filename).suffix.lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+        abort(400)
+    filename = "%d-%s%s" % (floor_id, uuid.uuid4().hex, ext)
+    file.save(str(PLAN_DIR / filename))
+    db = get_db()
+    db.execute("UPDATE floors SET plan_filename=? WHERE id=?", (filename, floor_id))
+    db.commit()
+
+
+@app.post("/wizard/floor")
+@admin_required
+def wizard_floor():
+    db = get_db()
+    building_id = request.form.get("building_id", type=int)
+    if not building_id:
+        row = db.execute("SELECT id FROM buildings WHERE kind='building' ORDER BY id LIMIT 1").fetchone()
+        building_id = row["id"] if row else None
+    name = (request.form.get("name") or "").strip()
+    level = request.form.get("level", type=int) or 1
+    if building_id and name:
+        db.execute(
+            "INSERT INTO floors (building_id, name, level) VALUES (?,?,?)",
+            (building_id, name, level),
+        )
+        db.commit()
+        floor_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        _wizard_save_plan(floor_id, request.files.get("plan"))
+    return redirect(url_for("wizard", step=2))
+
+
+@app.post("/wizard/floor/<int:floor_id>/plan")
+@admin_required
+def wizard_floor_plan(floor_id: int):
+    _wizard_save_plan(floor_id, request.files.get("plan"))
+    return redirect(url_for("wizard", step=2))
+
+
+@app.post("/wizard/camera-floor")
+@admin_required
+def wizard_camera_floor():
+    camera_id = request.form.get("camera_id", type=int)
+    floor_id = request.form.get("floor_id", type=int)
+    if camera_id and floor_id:
+        db = get_db()
+        db.execute("UPDATE cameras SET floor_id=? WHERE id=?", (floor_id, camera_id))
+        db.commit()
+    return ("", 204)
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = ""
@@ -2397,7 +2549,8 @@ def api_sync():
     streams, stream_error = sync_streamer_streams(floor_id)
     ensure_streamer_stream_urls(force=True)
     # Журнал: Streamer — всегда, Viewer — дополнительно, если он онлайн.
-    streamer_events, viewer_events, event_source, event_error, viewer_warning = sync_event_journal(floor_id)
+    viewer_events, event_error = sync_viewer_events_only(floor_id)
+    streamer_events, event_source, viewer_warning = 0, "viewer", ""
     warnings = [
         e for e in (stream_error, event_error, viewer_warning) if e
     ]

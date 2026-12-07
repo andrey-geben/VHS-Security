@@ -19,7 +19,7 @@
     <a href="{{ url_for('security_archive_page') }}">Архив</a>
     <a href="{{ url_for('resident_page') }}">Житель</a>
     {% if user and user.role == 'admin' %}<a href="{{ url_for('automation_page') }}">Автоматизация</a>{% endif %}
-    {% if user and user.role == 'admin' %}<a href="{{ url_for('settings') }}">Настройки</a>{% endif %}
+    {% if user and user.role == 'admin' %}<a href="{{ url_for('wizard') }}">Мастер настройки</a><a href="{{ url_for('settings') }}">Настройки</a>{% endif %}
     <a href="{{ url_for('system_page') }}">Система</a>
     <button type="button" class="theme-toggle" id="theme-toggle" title="Переключить тему">🌙</button>
     {% if user %}

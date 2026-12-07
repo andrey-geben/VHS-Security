@@ -2377,6 +2377,44 @@ def sso_entry():
 
 
 
+
+
+@app.get("/api/geocode")
+@admin_required
+def api_geocode():
+    """Поиск координат по адресу через Nominatim (OSM)."""
+    query = (request.args.get("q") or "").strip()
+    if len(query) < 3:
+        return jsonify({"items": []})
+    try:
+        response = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={
+                "q": query,
+                "format": "jsonv2",
+                "limit": 5,
+                "accept-language": "ru",
+                "addressdetails": 1,
+            },
+            headers={
+                "User-Agent": "VHS-Security/1.2 (+https://github.com/andrey-geben/VHS-Security)",
+            },
+            timeout=10,
+        )
+        response.raise_for_status()
+        items = []
+        for item in response.json():
+            items.append({
+                "name": item.get("display_name") or "",
+                "lat": item.get("lat"),
+                "lon": item.get("lon"),
+                "type": item.get("type") or "",
+            })
+        return jsonify({"items": items})
+    except Exception as exc:
+        return jsonify({"items": [], "error": str(exc)})
+
+
 @app.get("/wizard")
 @admin_required
 def wizard():
@@ -2417,7 +2455,7 @@ def wizard():
         floors=floors,
         cameras=cameras,
         streamer_url=get_streamer_url(),
-        streamer_token=get_streamer_token(),
+        has_streamer_token=bool(get_streamer_token()),
     )
 
 
@@ -2448,6 +2486,9 @@ def wizard_object():
 
     streamer_url = (request.form.get("streamer_url") or "").strip().rstrip("/")
     streamer_token = (request.form.get("streamer_token") or "").strip()
+    if not streamer_token:
+        row = get_db().execute("SELECT value FROM settings WHERE key='streamer_token'").fetchone()
+        streamer_token = (row["value"] if row else "") or ""
     for key, value in (("streamer_url", streamer_url), ("streamer_token", streamer_token)):
         db.execute(
             "INSERT INTO settings (key, value) VALUES (?, ?) "

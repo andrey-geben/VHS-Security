@@ -18,6 +18,11 @@
   .wiz-cam{border:1px solid #2a4152;border-radius:8px;padding:8px;margin-bottom:6px;cursor:grab;background:#0b161d}
   .wiz-cam small{display:block;color:#7f95a5}
   .wiz-plan{width:100%;border-radius:8px;border:1px solid #223542;margin-top:8px}
+  .wiz-search{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  .wiz-search input{flex:1;padding:9px;background:#0a141b;border:1px solid #2a4152;border-radius:6px;color:#dceff5}
+  .wiz-results{margin-bottom:12px}
+  .wiz-result{padding:8px 10px;border:1px solid #223542;border-radius:6px;margin-bottom:6px;cursor:pointer;background:#0b161d;font-size:12px}
+  .wiz-result:hover{border-color:#49c6d4;background:#10222b}
   .wiz-list{display:grid;grid-template-columns:320px 1fr;gap:16px}
 </style>
 
@@ -32,6 +37,12 @@
 {% if step == 1 %}
 <form class="wiz-card" method="post" action="{{ url_for('wizard_object') }}">
   <h2>Объект</h2>
+  <div class="wiz-search">
+    <input id="addr-query" placeholder="Например: Нижний Тагил, Садовая 52" autocomplete="off">
+    <button class="wiz-btn" type="button" id="addr-search">Найти</button>
+    <span class="wiz-muted" id="addr-status"></span>
+  </div>
+  <div id="addr-results" class="wiz-results"></div>
   <div class="wiz-grid">
     <label>Название<input name="name" value="{{ building.name }}" required></label>
     <label>Адрес<input name="address" value="{{ building.address }}"></label>
@@ -43,11 +54,57 @@
   <p class="wiz-muted">Укажите адрес Streamer и ключ интеграции. Можно добавить несколько потоков: камеры импортируются из всех настроенных Streamer.</p>
   <div class="wiz-grid">
     <label>Streamer URL<input name="streamer_url" value="{{ streamer_url }}" placeholder="http://192.168.1.106:8100"></label>
-    <label>Ключ Streamer<input name="streamer_token" value="{{ streamer_token }}" placeholder="X-VHS-Key"></label>
+    <label>Ключ Streamer<input name="streamer_token" type="password" value="" placeholder="{% if has_streamer_token %}ключ сохранён — оставьте пустым{% else %}X-VHS-Key{% endif %}"></label>
   </div>
   <p style="margin-top:12px"><button class="wiz-btn" type="submit">Сохранить и импортировать камеры</button></p>
   <p class="wiz-muted">Импортировано камер: {{ cameras|length }}. Отметьте нужные на шаге 3.</p>
 </form>
+
+<script>
+(function(){
+  var input = document.getElementById('addr-query');
+  var button = document.getElementById('addr-search');
+  var results = document.getElementById('addr-results');
+  var status = document.getElementById('addr-status');
+  if(!input || !button) return;
+
+  function fill(item){
+    document.querySelector('input[name="name"]').value = document.querySelector('input[name="name"]').value || 'Объект';
+    document.querySelector('input[name="address"]').value = item.name;
+    document.querySelector('input[name="center_lat"]').value = item.lat;
+    document.querySelector('input[name="center_lon"]').value = item.lon;
+    results.innerHTML = '';
+    status.textContent = 'Координаты подставлены';
+  }
+
+  function search(){
+    var q = input.value.trim();
+    if(q.length < 3){ status.textContent = 'Введите хотя бы 3 символа'; return; }
+    status.textContent = 'Ищу…';
+    fetch('{{ url_for("api_geocode") }}?q=' + encodeURIComponent(q))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        results.innerHTML = '';
+        if(!data.items || !data.items.length){
+          status.textContent = data.error ? ('Ошибка: ' + data.error) : 'Ничего не найдено';
+          return;
+        }
+        status.textContent = 'Найдено: ' + data.items.length;
+        data.items.forEach(function(item){
+          var div = document.createElement('div');
+          div.className = 'wiz-result';
+          div.textContent = item.name + ' (' + item.lat + ', ' + item.lon + ')';
+          div.addEventListener('click', function(){ fill(item); });
+          results.appendChild(div);
+        });
+      })
+      .catch(function(err){ status.textContent = 'Ошибка запроса: ' + err; });
+  }
+
+  button.addEventListener('click', search);
+  input.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); search(); } });
+})();
+</script>
 {% endif %}
 
 {% if step == 2 %}

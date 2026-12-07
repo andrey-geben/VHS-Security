@@ -236,6 +236,7 @@
     setPair("#floorFov", "#floorFovRange", Number(camera.fov) || 70);
     setPair("#floorRange", "#floorRangeRange", Number(camera.view_range) || 35);
     updateRangeMeters();
+    renderWallLayer();
   }
 
   function previewFloorCamera() {
@@ -248,6 +249,7 @@
     setPair("#floorFov", "#floorFovRange", camera.fov);
     setPair("#floorRange", "#floorRangeRange", camera.view_range);
     updateRangeMeters();
+    renderWallLayer();
   }
 
   function selectGeoCamera(camera) {
@@ -679,6 +681,32 @@
       ).join(" L ") + " Z");
       path.setAttribute("class", "zone-polygon");
       svg.appendChild(path);
+    }
+    for (const camera of camerasForSelectedFloor(true)) {
+      const cx = (Number(camera.x) / 100) * width;
+      const cy = (Number(camera.y) / 100) * height;
+      if (!isFinite(cx) || !isFinite(cy)) continue;
+      const angle = Number(camera.angle) || 0;
+      const fov = Math.max(10, Math.min(180, Number(camera.fov) || 70));
+      const radius = Math.max(5, Math.min(100, Number(camera.view_range) || 35)) / 100 * Math.min(width, height);
+      const steps = 24;
+      const points = [[cx, cy]];
+      for (let index = 0; index <= steps; index += 1) {
+        const rad = (angle - fov / 2 + (fov * index) / steps) * Math.PI / 180;
+        points.push([cx + Math.cos(rad) * radius, cy + Math.sin(rad) * radius]);
+      }
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", "M " + points.map(([x, y]) => `${x} ${y}`).join(" L ") + " Z");
+      path.setAttribute("class", "camera-sector" + (String(camera.id) === String(state.floorSelected?.id) ? " selected" : ""));
+      svg.appendChild(path);
+      const rad = angle * Math.PI / 180;
+      const line = document.createElementNS(ns, "line");
+      line.setAttribute("x1", cx);
+      line.setAttribute("y1", cy);
+      line.setAttribute("x2", cx + Math.cos(rad) * radius);
+      line.setAttribute("y2", cy + Math.sin(rad) * radius);
+      line.setAttribute("class", "camera-sector-axis");
+      svg.appendChild(line);
     }
     if (state.editPreview && state.editPreview.length >= 3) {
       const preview = document.createElementNS(ns, "path");

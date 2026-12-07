@@ -247,6 +247,15 @@ function recentAlarm(cameraId) {
   return (state.data.floor.alarms || []).some((a) => Number(a.camera_id) === Number(cameraId) && a.status === "active");
 }
 
+function planPoint(event) {
+  const stage = $("#planStage");
+  const rect = stage.getBoundingClientRect();
+  const box = planBounds();
+  const x = ((event.clientX - rect.left - box.x) / box.w) * 100;
+  const y = ((event.clientY - rect.top - box.y) / box.h) * 100;
+  return { x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) };
+}
+
 function setMarkerGeometry(marker, cam) {
   const angle = normAngle(cam.angle);
   const handle = marker.querySelector(".rotate-handle");
@@ -267,7 +276,8 @@ function cameraOutside(cam) {
   const stage = $("#planStage");
   const w = stage.clientWidth || 1, h = stage.clientHeight || 1;
   const box = planBounds();
-  const cx = (Number(cam.x) / 100) * w, cy = (Number(cam.y) / 100) * h;
+  const cx = box.x + (Number(cam.x) / 100) * box.w;
+  const cy = box.y + (Number(cam.y) / 100) * box.h;
   const angle = normAngle(cam.angle);
   const fov = Math.max(10, Math.min(180, Number(cam.fov) || 70));
   const radius = Math.max(5, Math.min(100, Number(cam.view_range) || 35)) / 100 * Math.min(box.w, box.h);
@@ -377,10 +387,11 @@ function renderCoverage() {
   group.setAttribute("clip-path", "url(#plan-clip)");
   svg.appendChild(group);
   const walls = wallSegments();
-  const wallsPx = walls.map(([x1, y1, x2, y2]) => [x1 / 100 * w, y1 / 100 * h, x2 / 100 * w, y2 / 100 * h]);
+  const wallsPx = walls.map(([x1, y1, x2, y2]) => [box.x + x1 / 100 * box.w, box.y + y1 / 100 * box.h, box.x + x2 / 100 * box.w, box.y + y2 / 100 * box.h]);
   const cams = state.data.floor.cameras || [];
   for (const cam of cams) {
-    const cx = (Number(cam.x) / 100) * w, cy = (Number(cam.y) / 100) * h;
+    const cx = box.x + (Number(cam.x) / 100) * box.w;
+    const cy = box.y + (Number(cam.y) / 100) * box.h;
     const angle = normAngle(cam.angle);
     const fov = Math.max(10, Math.min(180, Number(cam.fov) || 70));
     const radius = Math.max(5, Math.min(100, Number(cam.view_range) || 35)) / 100 * Math.min(box.w, box.h);
@@ -445,8 +456,21 @@ function renderCoverage() {
   }
 }
 
+function syncViewLayers() {
+  const layer = $("#markers");
+  const box = planBounds();
+  if (!layer) return;
+  layer.style.left = box.x + "px";
+  layer.style.top = box.y + "px";
+  layer.style.width = box.w + "px";
+  layer.style.height = box.h + "px";
+  layer.style.right = "auto";
+  layer.style.bottom = "auto";
+}
+
 function renderMarkers() {
   const layer = $("#markers");
+  syncViewLayers();
   layer.innerHTML = "";
   for (const cam of state.data.floor.cameras) {
     const marker = document.createElement("div");
@@ -1059,12 +1083,14 @@ $("#ceStream").addEventListener("click", () => {
 });
 
 function stagePoint(event) {
-  const rect = $("#planStage").getBoundingClientRect();
-  const x = (event.clientX - rect.left - state.panX) / state.zoom;
-  const y = (event.clientY - rect.top - state.panY) / state.zoom;
+  const stage = $("#planStage");
+  const rect = stage.getBoundingClientRect();
+  const box = planBounds();
+  const x = ((event.clientX - rect.left - state.panX) / state.zoom - box.x) / box.w;
+  const y = ((event.clientY - rect.top - state.panY) / state.zoom - box.y) / box.h;
   return [
-    Math.max(0, Math.min(100, (x / rect.width) * 100)),
-    Math.max(0, Math.min(100, (y / rect.height) * 100)),
+    Math.max(0, Math.min(100, x * 100)),
+    Math.max(0, Math.min(100, y * 100)),
   ];
 }
 

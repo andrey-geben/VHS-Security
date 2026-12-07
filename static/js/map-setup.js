@@ -906,6 +906,10 @@
       finishWallDrawing();
       return;
     }
+    if (state.drawMode === "calibrate" && state.drawPoints.length >= 2) {
+      finishWallDrawing();
+      return;
+    }
     renderWallLayer();
   });
 

@@ -199,6 +199,15 @@
   }
 
   document.getElementById("mosaicFsClose")?.addEventListener("click", closeMosaicFullscreen);
+  document.getElementById("mosaicFsFullscreen")?.addEventListener("click", () => {
+    const root = document.getElementById("mosaicFullscreen");
+    if (!root) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    } else {
+      root.requestFullscreen?.().catch(() => {});
+    }
+  });
   document.getElementById("mosaicPtzClose")?.addEventListener("click", closeSecurityPtz);
   document.getElementById("mosaicPtzOverlay")?.addEventListener("click", (event) => {
     if (event.target.id === "mosaicPtzOverlay") closeSecurityPtz();

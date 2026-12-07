@@ -1,20 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Настройка карт — VHS-Security{% endblock %}
+{% block title %}Карта объекта — VHS-Security{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/map-setup.css') }}?v=5">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-{% include "_settings_tabs.html" %}
 <div class="map-setup-page">
-  <div class="map-setup-head">
-    <div>
-      <div class="kicker">Администрирование</div>
-      <h1>Настройка карт</h1>
-      <p class="muted">Выберите территорию — для неё откроется онлайн-карта, границы и уличные камеры. Для объекта выберите этаж и перетащите камеру на план.</p>
-    </div>
+  <div class="map-setup-head map-setup-head-compact">
     <div class="map-setup-actions">
       <button type="button" class="primary" id="setupSaveMap">Сохранить карту</button>
       <button type="button" class="ghost" id="mapSetupDiscoverBtn">Поиск VHS-Viewer</button>
-      <a class="button" href="{{ url_for('settings') }}">Планы и этажи</a>
+      <a class="button" href="{{ url_for('wizard', step=2) }}">Планы и этажи</a>
+      <a class="button" href="{{ url_for('wizard', step=4) }}">← Мастер настройки</a>
       <a class="button" href="{{ url_for('index') }}">← На карту</a>
     </div>
   </div>

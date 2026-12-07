@@ -12,6 +12,9 @@
   .wiz-grid input{padding:8px;background:#0a141b;border:1px solid #2a4152;border-radius:6px;color:#dceff5}
   .wiz-btn{padding:9px 16px;background:#1d6f8b;border:none;border-radius:8px;color:#fff;cursor:pointer}
   .wiz-muted{color:#7f95a5;font-size:12px}
+  .wiz-edit-btn{padding:2px 8px;margin-left:6px;border:1px solid #2a4152;border-radius:6px;background:#0b161d;color:#9fb4c4;cursor:pointer;font-size:11px}
+  .wiz-edit{margin-top:8px}
+  .wiz-edit input{width:100%;margin-bottom:6px;padding:6px;background:#0a141b;border:1px solid #2a4152;border-radius:6px;color:#dceff5}
   .wiz-error{padding:10px 12px;border:1px solid #a33;border-radius:8px;background:#2a1418;color:#ffb4b4;margin-bottom:12px}
   .wiz-floors{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
   .wiz-floor{border:1px dashed #2a4152;border-radius:10px;padding:10px;min-height:110px;background:#0b161d}
@@ -127,6 +130,13 @@
     {% for floor in floors %}
     <div class="wiz-floor">
       <b>{{ floor.name }}</b> <span class="wiz-muted">уровень {{ floor.level }}</span>
+      <button type="button" class="wiz-edit-btn" onclick="var f=this.nextElementSibling; f.style.display = f.style.display==='block' ? 'none' : 'block';">ред.</button>
+      <form method="post" action="{{ url_for('wizard_floor_edit', floor_id=floor.id) }}" class="wiz-edit" style="display:none">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input name="name" value="{{ floor.name }}" placeholder="Название">
+        <input name="level" type="number" value="{{ floor.level }}" placeholder="Уровень">
+        <button class="wiz-btn" type="submit">Сохранить</button>
+      </form>
       {% if floor.plan_filename %}
       <img class="wiz-plan" src="{{ url_for('plan_file', filename=floor.plan_filename) }}" alt="план">
       {% else %}

@@ -2572,6 +2572,20 @@ def wizard_floor():
     return redirect(url_for("wizard", step=2))
 
 
+@app.post("/wizard/floor/<int:floor_id>/edit")
+@admin_required
+def wizard_floor_edit(floor_id: int):
+    name = (request.form.get("name") or "").strip()
+    level = request.form.get("level", type=int)
+    db = get_db()
+    if name:
+        db.execute("UPDATE floors SET name=? WHERE id=?", (name, floor_id))
+    if level is not None:
+        db.execute("UPDATE floors SET level=? WHERE id=?", (level, floor_id))
+    db.commit()
+    return redirect(url_for("wizard", step=2))
+
+
 @app.post("/wizard/floor/<int:floor_id>/plan")
 @admin_required
 def wizard_floor_plan(floor_id: int):

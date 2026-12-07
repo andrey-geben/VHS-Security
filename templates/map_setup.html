@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Настройка карт — VHS-Security{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/map-setup.css') }}?v=4">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/map-setup.css') }}?v=5">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 {% include "_settings_tabs.html" %}
 {% include "_camera_help.html" %}
@@ -42,16 +42,12 @@
         <label title="Реальная ширина плана в метрах: от стены до стены">Ширина плана, м
           <input type="number" id="setupRealWidth" min="0" max="10000" step="0.1" placeholder="напр. 30" style="width:100px">
         </label>
-        <label>Шаг сетки
-          <select id="setupGridStep">
-            <option value="auto">авто</option>
-            <option value="1">1 м</option>
-            <option value="2">2 м</option>
-            <option value="5">5 м</option>
-            <option value="10">10 м</option>
-            <option value="20">20 м</option>
-            <option value="50">50 м</option>
-          </select>
+        <label>Сетка, м
+          <span class="grid-stepper">
+            <button type="button" id="gridMinus" title="Уменьшить клетку">−</button>
+            <input type="number" id="setupGridStep" min="1" max="50" step="1" value="1">
+            <button type="button" id="gridPlus" title="Увеличить клетку">+</button>
+          </span>
         </label>
         <button type="button" class="ghost" id="setupSaveScale">Применить масштаб</button>
         <span class="muted" id="setupScaleInfo"></span>

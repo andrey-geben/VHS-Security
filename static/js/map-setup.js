@@ -1058,14 +1058,12 @@
     if (imgRect.width < 50) { setTimeout(renderScaleGrid, 250); return; }
     const widthPx = imgRect.width, heightPx = imgRect.height;
     let stepM = 0, stepPx = 0;
-    const manual = $("#setupGridStep")?.value;
-    const candidates = manual && manual !== "auto"
-      ? [Number(manual)]
-      : [1, 2, 5, 10, 20, 25, 50, 100, 200, 500];
-    for (const candidate of candidates) {
-      const px = widthPx * (candidate / meters);
-      if (!manual || manual === "auto" ? px >= 28 : true) { stepM = candidate; stepPx = px; break; }
-    }
+    const stepInput = $("#setupGridStep");
+    let stepValue = Number(stepInput?.value) || 1;
+    stepValue = Math.max(1, Math.min(50, stepValue));
+    if (stepInput) stepInput.value = String(stepValue);
+    stepM = stepValue;
+    stepPx = widthPx * (stepM / meters);
     if (!stepPx) { grid.hidden = true; return; }
     grid.hidden = false;
     grid.style.zIndex = "5";
@@ -1104,7 +1102,21 @@
     $("#setupRealWidth")?.addEventListener("keydown", (event) => {
       if (event.key === "Enter") { event.preventDefault(); saveFloorScale(); }
     });
+    function nudgeGrid(delta) {
+      const input = $("#setupGridStep");
+      if (!input) return;
+      const next = Math.max(1, Math.min(50, (Number(input.value) || 1) + delta));
+      input.value = String(next);
+      renderScaleGrid();
+    }
     $("#setupGridStep")?.addEventListener("change", renderScaleGrid);
+    $("#setupGridStep")?.addEventListener("input", renderScaleGrid);
+    $("#gridPlus")?.addEventListener("click", () => nudgeGrid(1));
+    $("#gridMinus")?.addEventListener("click", () => nudgeGrid(-1));
+    $("#setupGridStep")?.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      nudgeGrid(event.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
     $("#floorRange")?.addEventListener("input", updateRangeMeters);
     $("#floorRangeRange")?.addEventListener("input", updateRangeMeters);
     window.addEventListener("resize", renderScaleGrid);

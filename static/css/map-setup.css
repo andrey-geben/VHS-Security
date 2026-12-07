@@ -100,3 +100,9 @@
   stroke-width: 2;
   stroke-dasharray: 6 4;
 }
+
+
+.grid-stepper{display:inline-flex;align-items:center;gap:4px}
+.grid-stepper button{width:26px;height:28px;border:1px solid #2a4152;border-radius:6px;background:#0b161d;color:#dceff5;cursor:pointer;font-size:15px;line-height:1}
+.grid-stepper button:hover{border-color:#49c6d4}
+.grid-stepper input{width:52px;text-align:center}

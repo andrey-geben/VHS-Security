@@ -18,6 +18,18 @@ async function api(url, options = {}) {
 }
 
 function setStatus(text) { $("#status").textContent = text || ""; }
+function cameraRangeMeters(cam) {
+  const floor = state.data?.floor;
+  if (!floor) return null;
+  const realWidth = Number(floor.real_width_m) || 0;
+  const planWidth = Number(floor.plan_width) || 0;
+  const planHeight = Number(floor.plan_height) || 0;
+  if (!realWidth) return null;
+  const heightMeters = planWidth ? realWidth * planHeight / planWidth : realWidth;
+  const minMeters = Math.min(realWidth, heightMeters);
+  return (Number(cam.view_range) || 35) / 100 * minMeters;
+}
+
 function normAngle(value) { let a = Number(value) || 0; a %= 360; return a < 0 ? a + 360 : a; }
 function currentCamera() { return (state.data?.floor?.cameras || []).find((c) => String(c.id) === String(state.selectedId)); }
 
@@ -336,11 +348,7 @@ function renderCoverage() {
   const realWidth = Number(state.data.floor?.real_width_m) || 0;
   if (realWidth > 0) {
     const metersPerPx = realWidth / box.w;
-    let stepMeters = 1;
-    for (const candidate of [1, 2, 5, 10, 20, 50, 100]) {
-      stepMeters = candidate;
-      if (candidate / metersPerPx >= 18) break;
-    }
+    const stepMeters = 1;
     const stepPx = stepMeters / metersPerPx;
     for (let x = box.x; x <= box.x + box.w; x += stepPx) {
       const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
@@ -357,6 +365,12 @@ function renderCoverage() {
       gridGroup.appendChild(line);
     }
     gridGroup.setAttribute("data-step", String(stepMeters));
+    const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    label.setAttribute("x", box.x + 8);
+    label.setAttribute("y", box.y + 18);
+    label.setAttribute("class", "plan-grid-label");
+    label.textContent = "1 клетка = 1 м";
+    gridGroup.appendChild(label);
   }
   svg.appendChild(gridGroup);
   const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -498,14 +512,31 @@ function selectCamera(cam, silent = false) {
   }
   ["#ceAngle", "#ceFov", "#ceRange"].forEach((id) => { const el = $(id); if (el) el.disabled = READ_ONLY; });
   updateEditorLabels(cam);
+  refreshRangeMeters();
   renderCoverage();
   if (!silent) setStatus(`Камера «${cam.name}»: настрой направление, сектор и дальность, затем сохрани.`);
+}
+
+function refreshRangeMeters() {
+  const el = $("#ceRangeMeters");
+  if (!el) return;
+  const floor = state.data?.floor;
+  const realWidth = Number(floor?.real_width_m) || 0;
+  if (!realWidth) { el.textContent = ""; return; }
+  const planWidth = Number(floor?.plan_width) || 0;
+  const planHeight = Number(floor?.plan_height) || 0;
+  const heightMeters = planWidth ? realWidth * planHeight / planWidth : realWidth;
+  const minMeters = Math.min(realWidth, heightMeters);
+  const slider = $("#ceRange");
+  const percent = Number(slider?.value) || 35;
+  el.textContent = "≈ " + Math.round(percent / 100 * minMeters) + " м";
 }
 
 function updateEditorLabels(cam) {
   $("#ceAngleOut").textContent = `${Math.round(normAngle(cam.angle))}°`;
   $("#ceFovOut").textContent = `${Math.round(cam.fov || 70)}°`;
-  $("#ceRangeOut").textContent = `${Math.round(cam.view_range || 35)}%`;
+  const rangeMeters = cameraRangeMeters(cam);
+$("#ceRangeOut").textContent = `${Math.round(cam.view_range || 35)}%` + (rangeMeters ? ` ≈ ${Math.round(rangeMeters)} м` : "");
   const reason = cameraDeadReason(cam);
   $("#ceDead").hidden = !reason;
   $("#ceDead").textContent = reason === "wall"
@@ -950,6 +981,7 @@ $("#ceFov").addEventListener("input", () => {
 });
 $("#ceAngle").addEventListener("change", async () => { const cam = currentCamera(); if (cam) { try { await saveCamera(cam); } catch (e) { setStatus(e.message); } } });
 $("#ceFov").addEventListener("change", async () => { const cam = currentCamera(); if (cam) { try { await saveCamera(cam); } catch (e) { setStatus(e.message); } } });
+$("#ceRange")?.addEventListener("input", refreshRangeMeters);
 $("#ceRange").addEventListener("input", () => {
   const cam = currentCamera(); if (!cam) return;
   cam.view_range = Number($("#ceRange").value); syncSelectedMarker(cam);

@@ -55,3 +55,8 @@ main{max-width:1600px;margin:0 auto;padding:24px}.workspace{display:grid;grid-te
 
 .plan-grid-line{stroke:rgba(120,230,245,.4);stroke-width:.8;pointer-events:none}
 .cone-path{stroke:rgba(120,230,245,.75);stroke-width:1}
+
+
+.plan-grid-label{fill:rgba(150,235,250,.85);font-size:11px;font-family:inherit;pointer-events:none}
+
+.ce-range-m{margin-left:6px;color:#8fe6f5;font-size:11px}

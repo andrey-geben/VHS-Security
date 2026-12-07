@@ -1,5 +1,5 @@
 (function () {
-  const state = { outOfZone: new Set(), editZoneId: null, editPreview: [], data: null, buildingId: null, floorId: null, search: "", draggingCamera: null, geoMap: null, geoLayer: null, geoSelected: null, floorSelected: null, drawMode: null, drawPoints: [], zones: [], footprints: [], footprintMode: false, footprintPoints: [] };
+  const state = { outOfZone: new Set(), editZoneId: null, editPreview: [], zoom: 1, panX: 0, panY: 0, panMode: false, data: null, buildingId: null, floorId: null, search: "", draggingCamera: null, geoMap: null, geoLayer: null, geoSelected: null, floorSelected: null, drawMode: null, drawPoints: [], zones: [], footprints: [], footprintMode: false, footprintPoints: [] };
   const $ = (selector) => document.querySelector(selector);
   const CSRF = window.CSRF_TOKEN;
 
@@ -494,7 +494,8 @@
   }
 
   function stagePoint(event) {
-    const rect = $("#setupStage").getBoundingClientRect();
+    const view = $("#setupViewport") || $("#setupStage");
+    const rect = view.getBoundingClientRect();
     return {
       x: Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100)),
       y: Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100)),
@@ -1170,6 +1171,74 @@
     }
   }
 
+
+  function applyViewTransform() {
+    const view = $("#setupViewport");
+    if (!view) return;
+    view.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    const label = $("#setupZoomLabel");
+    if (label) label.textContent = Math.round(state.zoom * 100) + "%";
+    const stage = $("#setupStage");
+    if (stage) stage.style.setProperty("--zoom", String(state.zoom));
+  }
+
+  function zoomAt(factor, clientX, clientY) {
+    const stage = $("#setupStage");
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const next = Math.max(1, Math.min(6, state.zoom * factor));
+    if (Math.abs(next - state.zoom) < 0.001) return;
+    const px = clientX !== undefined ? clientX - rect.left : rect.width / 2;
+    const py = clientY !== undefined ? clientY - rect.top : rect.height / 2;
+    const ratio = next / state.zoom;
+    state.panX = px - (px - state.panX) * ratio;
+    state.panY = py - (py - state.panY) * ratio;
+    state.zoom = next;
+    if (state.zoom === 1) { state.panX = 0; state.panY = 0; }
+    applyViewTransform();
+  }
+
+  function bindZoomControls() {
+    $("#setupZoomIn")?.addEventListener("click", () => zoomAt(1.25));
+    $("#setupZoomOut")?.addEventListener("click", () => zoomAt(0.8));
+    $("#setupZoomReset")?.addEventListener("click", () => {
+      state.zoom = 1; state.panX = 0; state.panY = 0; applyViewTransform();
+    });
+    $("#setupPanToggle")?.addEventListener("click", () => {
+      state.panMode = !state.panMode;
+      $("#setupStage")?.classList.toggle("panning", state.panMode);
+      $("#setupPanToggle")?.classList.toggle("active", state.panMode);
+      setStatus(state.panMode ? "Режим перемещения: тяните план мышью." : "Режим перемещения выключен.");
+    });
+    const stage = $("#setupStage");
+    stage?.addEventListener("wheel", (event) => {
+      if (!state.data) return;
+      event.preventDefault();
+      zoomAt(event.deltaY < 0 ? 1.15 : 0.87, event.clientX, event.clientY);
+    }, { passive: false });
+
+    let panStart = null;
+    stage?.addEventListener("pointerdown", (event) => {
+      if (!state.panMode || event.button !== 0) return;
+      if (event.target.closest(".setup-marker")) return;
+      panStart = { x: event.clientX - state.panX, y: event.clientY - state.panY };
+      stage.classList.add("dragging");
+      stage.setPointerCapture(event.pointerId);
+    });
+    stage?.addEventListener("pointermove", (event) => {
+      if (!panStart) return;
+      state.panX = event.clientX - panStart.x;
+      state.panY = event.clientY - panStart.y;
+      applyViewTransform();
+    });
+    stage?.addEventListener("pointerup", (event) => {
+      if (!panStart) return;
+      panStart = null;
+      stage.classList.remove("dragging");
+    });
+    applyViewTransform();
+  }
+
   function bindScaleControls() {
     $("#setupSaveScale")?.addEventListener("click", saveFloorScale);
     $("#setupRealWidth")?.addEventListener("keydown", (event) => {
@@ -1229,6 +1298,7 @@
   }
 
   bindScaleControls();
+  bindZoomControls();
   $("#setupPlan")?.addEventListener("load", renderScaleGrid);
   load().then(() => setTimeout(renderScaleGrid, 400));
 })();

@@ -111,3 +111,11 @@
 .camera-sector{fill:rgba(73,198,212,.16);stroke:rgba(73,198,212,.55);stroke-width:1;pointer-events:none}
 .camera-sector.selected{fill:rgba(73,198,212,.28);stroke:rgba(120,230,245,.9);stroke-width:1.5}
 .camera-sector-axis{stroke:rgba(140,240,255,.8);stroke-width:1;stroke-dasharray:4 3;pointer-events:none}
+
+
+.zoom-tools{display:inline-flex;align-items:center;gap:6px;margin-left:8px}
+.zoom-tools button{padding:5px 9px}
+.setup-viewport{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+.setup-stage.panning{cursor:grab}
+.setup-stage.panning.dragging{cursor:grabbing}
+.setup-stage{overflow:hidden}

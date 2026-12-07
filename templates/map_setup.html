@@ -45,6 +45,13 @@
         </label>
         <button type="button" class="ghost" id="setupSaveScale">Применить масштаб</button>
         <button type="button" class="ghost" id="setupCalibrate" title="Провести отрезок известной длины и задать метры">Калибровка по отрезку</button>
+        <span class="zoom-tools">
+          <button type="button" class="ghost" id="setupZoomOut" title="Уменьшить">−</button>
+          <span class="muted" id="setupZoomLabel">100%</span>
+          <button type="button" class="ghost" id="setupZoomIn" title="Увеличить">+</button>
+          <button type="button" class="ghost" id="setupZoomReset" title="Сбросить масштаб">1:1</button>
+          <button type="button" class="ghost" id="setupPanToggle" title="Перемещение плана">Перемещение</button>
+</span>
         <span class="muted" id="setupScaleInfo"></span>
         <span class="setup-status" id="setupStatus">Загрузка…</span>
         <a class="ghost setup-plan-link" id="setupPlanLink" href="{{ url_for('settings') }}" hidden>Загрузить план</a>
@@ -86,10 +93,12 @@
           <b>План этажа не загружен</b>
           <span>Загрузите план в настройках, затем вернитесь сюда.</span>
         </div>
-        <img id="setupPlan" alt="План этажа" hidden draggable="false">
-        <div id="setupGrid" class="setup-grid" hidden></div>
-        <svg id="setupWallLayer" class="setup-wall-layer" aria-hidden="true"></svg>
-        <div id="setupMarkers" class="setup-markers"></div>
+        <div class="setup-viewport" id="setupViewport">
+          <img id="setupPlan" alt="План этажа" hidden draggable="false">
+          <div id="setupGrid" class="setup-grid" hidden></div>
+          <svg id="setupWallLayer" class="setup-wall-layer" aria-hidden="true"></svg>
+          <div id="setupMarkers" class="setup-markers"></div>
+        </div>
       </div>
     </section>
   </div>

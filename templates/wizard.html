@@ -29,6 +29,7 @@
   .wiz-floor.over{border-color:#49c6d4;background:#10222b}
   .wiz-cam{border:1px solid #2a4152;border-radius:8px;padding:8px;margin-bottom:6px;cursor:grab;background:#0b161d}
   .wiz-cam small{display:block;color:#7f95a5}
+  .wiz-assign{margin-top:6px;width:100%;padding:5px;background:#0a141b;border:1px solid #2a4152;border-radius:6px;color:#dceff5;font-size:12px}
   .wiz-plan{width:100%;border-radius:8px;border:1px solid #223542;margin-top:8px}
   .wiz-search{display:flex;gap:8px;align-items:center;margin-bottom:8px}
   .wiz-search input{flex:1;padding:9px;background:#0a141b;border:1px solid #2a4152;border-radius:6px;color:#dceff5}
@@ -174,6 +175,12 @@
         <div class="wiz-cam" draggable="true" data-id="{{ camera.id }}">
           {{ camera.name }}
           <small>{{ camera.camera_ref }} · этаж: {{ camera.floor_name or 'не назначен' }}</small>
+          <select class="wiz-assign" data-id="{{ camera.id }}">
+            <option value="">— выбрать этаж —</option>
+            {% for floor in floors %}
+            <option value="{{ floor.id }}" {% if camera.floor_id == floor.id %}selected{% endif %}>{{ floor.name }}</option>
+            {% endfor %}
+          </select>
         </div>
         {% else %}
         <p class="wiz-muted">Камер нет. Вернитесь на шаг 1 и импортируйте.</p>
@@ -211,12 +218,31 @@ function bindDnD(){
       var form = new FormData();
       form.append('camera_id', id);
       form.append('floor_id', zone.dataset.floor);
-      fetch('{{ url_for("wizard_camera_floor") }}', {method:'POST', headers:{'X-CSRF-Token': window.CSRF_TOKEN}, body:form})
-        .then(function(){ window.location.reload(); });
+      sendAssign(form);
     });
   });
 }
 bindDnD();
+
+function sendAssign(form){
+  fetch('{{ url_for("wizard_camera_floor") }}', {method:'POST', headers:{'X-CSRF-Token': window.CSRF_TOKEN}, body:form})
+    .then(function(r){
+      if(!r.ok){ return r.text().then(function(t){ throw new Error(r.status + ' ' + t); }); }
+      window.location.reload();
+    })
+    .catch(function(err){ alert('Не удалось назначить камеру: ' + err.message); });
+}
+
+document.querySelectorAll('.wiz-assign').forEach(function(select){
+  select.addEventListener('change', function(){
+    if(!select.value) return;
+    var form = new FormData();
+    form.append('camera_id', select.dataset.id);
+    form.append('floor_id', select.value);
+    sendAssign(form);
+  });
+});
+
 </script>
 {% endif %}
 

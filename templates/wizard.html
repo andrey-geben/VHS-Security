@@ -16,6 +16,14 @@
   .wiz-edit{margin-top:8px}
   .wiz-edit input{width:100%;margin-bottom:6px;padding:6px;background:#0a141b;border:1px solid #2a4152;border-radius:6px;color:#dceff5}
   .wiz-error{padding:10px 12px;border:1px solid #a33;border-radius:8px;background:#2a1418;color:#ffb4b4;margin-bottom:12px}
+  .wiz-add-floor{display:grid;grid-template-columns:1fr 160px;gap:10px;align-items:end;margin-bottom:16px}
+  .wiz-add-floor label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fb4c4}
+  .wiz-add-floor input{padding:8px;background:#0a141b;border:1px solid #2a4152;border-radius:6px;color:#dceff5}
+  .wiz-col-2{grid-column:1 / -1}
+  .wiz-actions{grid-column:1 / -1}
+  .wiz-actions .wiz-btn{width:auto;padding:9px 18px}
+  .wiz-add-floor input[type="file"]{width:100%;padding:6px}
+  .wiz-floor form input[type="file"]{width:100%;margin-bottom:6px;padding:6px}
   .wiz-floors{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
   .wiz-floor{border:1px dashed #2a4152;border-radius:10px;padding:10px;min-height:110px;background:#0b161d}
   .wiz-floor.over{border-color:#49c6d4;background:#10222b}
@@ -117,14 +125,12 @@
 {% if step == 2 %}
 <div class="wiz-card">
   <h2>Этажи и планы</h2>
-  <form method="post" action="{{ url_for('wizard_floor') }}" enctype="multipart/form-data" class="wiz-grid">
+  <form method="post" action="{{ url_for('wizard_floor') }}" enctype="multipart/form-data" class="wiz-add-floor">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-
-    <input type="hidden" name="building_id" value="{{ building.id }}">
     <label>Название<input name="name" placeholder="4 этаж" required></label>
     <label>Уровень<input name="level" type="number" value="{{ floors|length + 1 }}"></label>
-    <label>План (png/jpg/svg)<input type="file" name="plan" accept=".png,.jpg,.jpeg,.webp,.svg"></label>
-    <label>&nbsp;<button class="wiz-btn" type="submit">Добавить этаж</button></label>
+    <label class="wiz-col-2">План (png/jpg/svg)<input type="file" name="plan" accept=".png,.jpg,.jpeg,.webp,.svg"></label>
+    <div class="wiz-actions"><button class="wiz-btn" type="submit">Добавить этаж</button></div>
   </form>
   <div class="wiz-floors" style="margin-top:14px">
     {% for floor in floors %}

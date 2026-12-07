@@ -60,3 +60,5 @@ main{max-width:1600px;margin:0 auto;padding:24px}.workspace{display:grid;grid-te
 .plan-grid-label{fill:rgba(150,235,250,.85);font-size:11px;font-family:inherit;pointer-events:none}
 
 .ce-range-m{margin-left:6px;color:#8fe6f5;font-size:11px}
+
+.cone-blind{fill:rgba(4,12,18,.62);stroke:rgba(90,120,135,.35);stroke-width:.6;pointer-events:none}

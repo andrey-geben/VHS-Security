@@ -385,6 +385,7 @@ function renderCoverage() {
     const fov = Math.max(10, Math.min(180, Number(cam.fov) || 70));
     const radius = Math.max(5, Math.min(100, Number(cam.view_range) || 35)) / 100 * Math.min(box.w, box.h);
     const visible = [[cx, cy]];
+    const full = [[cx, cy]];
     const steps = 64;
     for (let i = 0; i <= steps; i++) {
       const a = (angle - fov / 2 + (fov * i) / steps) * Math.PI / 180;
@@ -394,8 +395,14 @@ function renderCoverage() {
       const outer = Math.max(1, Math.min(radius, edge));
       const hit = Math.min(outer, wall);
       visible.push([cx + dx * hit, cy + dy * hit]);
+      full.push([cx + dx * outer, cy + dy * outer]);
     }
     const d = "M " + visible.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L ") + " Z";
+    const dFull = "M " + full.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L ") + " Z";
+    const blindPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    blindPath.setAttribute("d", dFull);
+    blindPath.setAttribute("class", "cone-blind");
+    group.appendChild(blindPath);
     const gradient = document.createElementNS("http://www.w3.org/2000/svg", "radialGradient");
     gradient.setAttribute("id", "cone-grad-" + cam.id);
     gradient.setAttribute("gradientUnits", "userSpaceOnUse");

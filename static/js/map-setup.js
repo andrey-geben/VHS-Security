@@ -1175,6 +1175,7 @@
     const view = $("#setupViewport");
     if (!view) return;
     view.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    renderMinimap();
     const label = $("#setupZoomLabel");
     if (label) label.textContent = Math.round(state.zoom * 100) + "%";
     const stage = $("#setupStage");
@@ -1194,7 +1195,75 @@
     state.panY = py - (py - state.panY) * ratio;
     state.zoom = next;
     if (state.zoom === 1) { state.panX = 0; state.panY = 0; }
+    clampPan();
     applyViewTransform();
+    renderMinimap();
+  }
+
+
+  function renderMinimap() {
+    const map = $("#setupMinimap");
+    const image = $("#setupMinimapImage");
+    const view = $("#setupMinimapView");
+    const plan = $("#setupPlan");
+    if (!map || !image || !view || !plan || plan.hidden) { if (map) map.hidden = true; return; }
+    if (state.zoom <= 1.05 || !plan.src) { map.hidden = true; return; }
+    map.hidden = false;
+    if (image.getAttribute("src") !== plan.getAttribute("src")) {
+      image.setAttribute("src", plan.getAttribute("src"));
+    }
+    const stage = $("#setupStage");
+    const stageW = stage.clientWidth || 1;
+    const stageH = stage.clientHeight || 1;
+    const visibleW = stageW / state.zoom;
+    const visibleH = stageH / state.zoom;
+    const visibleX = Math.max(0, Math.min(stageW - visibleW, -state.panX / state.zoom));
+    const visibleY = Math.max(0, Math.min(stageH - visibleH, -state.panY / state.zoom));
+    const mapW = map.clientWidth || 180;
+    const mapH = map.clientHeight || 130;
+    view.style.left = (visibleX / stageW * mapW) + "px";
+    view.style.top = (visibleY / stageH * mapH) + "px";
+    view.style.width = Math.max(8, visibleW / stageW * mapW) + "px";
+    view.style.height = Math.max(8, visibleH / stageH * mapH) + "px";
+  }
+
+  function bindMinimap() {
+    const map = $("#setupMinimap");
+    if (!map) return;
+    let dragging = false;
+    function jump(event) {
+      const rect = map.getBoundingClientRect();
+      const fx = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+      const fy = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+      const stage = $("#setupStage");
+      const stageW = stage.clientWidth || 1;
+      const stageH = stage.clientHeight || 1;
+      state.panX = stageW / 2 - state.zoom * fx * stageW;
+      state.panY = stageH / 2 - state.zoom * fy * stageH;
+      clampPan();
+      applyViewTransform();
+      renderMinimap();
+    }
+    map.addEventListener("pointerdown", (event) => {
+      dragging = true;
+      map.setPointerCapture(event.pointerId);
+      jump(event);
+    });
+    map.addEventListener("pointermove", (event) => {
+      if (dragging) jump(event);
+    });
+    map.addEventListener("pointerup", () => { dragging = false; });
+  }
+
+  function clampPan() {
+    const stage = $("#setupStage");
+    if (!stage) return;
+    const stageW = stage.clientWidth || 1;
+    const stageH = stage.clientHeight || 1;
+    const minX = stageW - stageW * state.zoom;
+    const minY = stageH - stageH * state.zoom;
+    state.panX = Math.max(minX, Math.min(0, state.panX));
+    state.panY = Math.max(minY, Math.min(0, state.panY));
   }
 
   function bindZoomControls() {
@@ -1228,6 +1297,7 @@
       if (!panStart) return;
       state.panX = event.clientX - panStart.x;
       state.panY = event.clientY - panStart.y;
+      clampPan();
       applyViewTransform();
     });
     stage?.addEventListener("pointerup", (event) => {
@@ -1298,6 +1368,7 @@
 
   bindScaleControls();
   bindZoomControls();
+  bindMinimap();
   $("#setupPlan")?.addEventListener("load", renderScaleGrid);
   load().then(() => setTimeout(renderScaleGrid, 400));
 })();

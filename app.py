@@ -1025,6 +1025,8 @@ def _event_with_snapshot(event: dict) -> dict:
         event["confidence"] = metadata.get("confidence")
         event["plate_confidence"] = metadata.get("plate_confidence")
         event["snapshot"] = path or ""
+    if not event.get("zone_name") and isinstance(metadata, dict):
+        event["zone_name"] = metadata.get("zone_name") or ""
     if not event.get("zone_name"):
         event["zone_name"] = ""
     return event

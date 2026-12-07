@@ -82,3 +82,13 @@
     linear-gradient(to right, rgba(90,215,235,.55) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(90,215,235,.55) 1px, transparent 1px);
 }
+
+
+.setup-marker.out-of-zone{
+  box-shadow: 0 0 0 3px #e05252, 0 0 12px rgba(224,82,82,.8);
+  animation: zone-warning-pulse 1.4s ease-in-out infinite;
+}
+@keyframes zone-warning-pulse{
+  0%,100%{box-shadow:0 0 0 3px #e05252,0 0 10px rgba(224,82,82,.6)}
+  50%{box-shadow:0 0 0 5px #ff7b7b,0 0 18px rgba(255,123,123,.9)}
+}

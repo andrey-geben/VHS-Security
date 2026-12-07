@@ -2958,7 +2958,18 @@ def api_position(camera_id: int):
     row = db.execute("SELECT floor_id FROM cameras WHERE id=?", (camera_id,)).fetchone()
     if row and row["floor_id"]:
         _auto_link_camera_zone(db, camera_id, row["floor_id"])
-    return jsonify({"ok": True})
+    warning = ""
+    camera = db.execute("SELECT * FROM cameras WHERE id=?", (camera_id,)).fetchone()
+    if camera and camera["zone_id"]:
+        zone = db.execute("SELECT * FROM zones WHERE id=?", (camera["zone_id"],)).fetchone()
+        if zone:
+            try:
+                points = json.loads(zone["geometry_json"] or "[]")
+            except ValueError:
+                points = []
+            if points and not _camera_sees_zone(dict(camera), points):
+                warning = "Камера вышла из зоны «%s»: она больше не видит её контур." % zone["name"]
+    return jsonify({"ok": True, "warning": warning, "out_of_zone": bool(warning)})
 
 
 @app.route("/api/cameras", methods=["POST"])
@@ -3913,8 +3924,12 @@ def api_place_camera(camera_id: int):
                 points = json.loads(zone.get("geometry_json") or "[]")
             except ValueError:
                 points = []
-            if len(points) >= 3 and not _point_in_polygon(x, y, points):
-                warning = f"Камера вне контура зоны «{zone['name']}»."
+            if len(points) >= 3 and not _camera_sees_zone(
+                {"x": x, "y": y, "angle": camera.get("angle"), "fov": camera.get("fov"),
+                 "view_range": camera.get("view_range")},
+                points,
+            ):
+                warning = f"Камера вышла из зоны «{zone['name']}»."
     _auto_zone = zone_id is None
     get_db().execute(
         "UPDATE cameras SET floor_id=?, x=?, y=?, zone_id=?, placed=1 WHERE id=?",

@@ -1,5 +1,5 @@
 (function () {
-  const state = { data: null, buildingId: null, floorId: null, search: "", draggingCamera: null, geoMap: null, geoLayer: null, geoSelected: null, floorSelected: null, drawMode: null, drawPoints: [], zones: [], footprints: [], footprintMode: false, footprintPoints: [] };
+  const state = { outOfZone: new Set(), data: null, buildingId: null, floorId: null, search: "", draggingCamera: null, geoMap: null, geoLayer: null, geoSelected: null, floorSelected: null, drawMode: null, drawPoints: [], zones: [], footprints: [], footprintMode: false, footprintPoints: [] };
   const $ = (selector) => document.querySelector(selector);
   const CSRF = window.CSRF_TOKEN;
 
@@ -147,6 +147,7 @@
       marker.style.left = `${Number(camera.x) || 0}%`;
       marker.style.top = `${Number(camera.y) || 0}%`;
       marker.innerHTML = `${esc((camera.name || "?").slice(0, 2).toUpperCase())}<span class="setup-marker-label">${esc(camera.name)}</span>`;
+    if (state.outOfZone.has(String(camera.id))) marker.classList.add("out-of-zone");
       marker.addEventListener("click", (event) => {
         event.stopPropagation();
         if (state.drawMode) return;
@@ -520,8 +521,16 @@
       marker.classList.remove("dragging");
       const point = stagePoint(event);
       try {
-        await placeCamera(camera.id, state.floorId, point.x, point.y, camera.zone_id || null);
-        setStatus(`Камера «${camera.name}» установлена.`);
+        const result = await placeCamera(camera.id, state.floorId, point.x, point.y, camera.zone_id || null);
+        if (result && result.out_of_zone) {
+          state.outOfZone.add(String(camera.id));
+          marker.classList.add("out-of-zone");
+          setStatus("⚠ " + (result.warning || "Камера вышла из зоны."));
+        } else {
+          state.outOfZone.delete(String(camera.id));
+          marker.classList.remove("out-of-zone");
+          setStatus(`Камера «${camera.name}» установлена.`);
+        }
       } catch (error) {
         setStatus(`Ошибка: ${error.message}`);
       }
@@ -907,7 +916,7 @@
     if (!camera) return;
     previewFloorCamera();
     try {
-      await api(`/api/cameras/${camera.id}/position`, {
+      const result = await api(`/api/cameras/${camera.id}/position`, {
         method: "POST",
         body: JSON.stringify({
           x: Number(camera.x) || 50,
@@ -918,7 +927,13 @@
         }),
       });
       renderMarkers();
-      setStatus(`Направление камеры «${camera.name}» сохранено.`);
+      if (result && result.out_of_zone) {
+        state.outOfZone.add(String(camera.id));
+        setStatus("⚠ " + (result.warning || "Камера вышла из зоны."));
+      } else {
+        state.outOfZone.delete(String(camera.id));
+        setStatus(`Направление камеры «${camera.name}» сохранено.`);
+      }
     } catch (error) {
       setStatus(`Ошибка: ${error.message}`);
     }

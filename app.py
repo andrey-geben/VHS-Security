@@ -2498,6 +2498,17 @@ def wizard_object():
     db.commit()
 
     if streamer_url:
+        if not streamer_token.isascii():
+            bad = [ch for ch in streamer_token if not ch.isascii()][:3]
+            return redirect(url_for(
+                "wizard", step=1,
+                error="Ключ содержит недопустимые символы (%s). Скопируйте ключ заново при английской раскладке." % ", ".join(bad),
+            ))
+        if not streamer_url.isascii():
+            return redirect(url_for(
+                "wizard", step=1,
+                error="Адрес Streamer содержит недопустимые символы. Укажите адрес латиницей, например http://192.168.1.106:8100",
+            ))
         try:
             check = requests.get(
                 streamer_url + "/api/integration/streams",
@@ -2509,6 +2520,11 @@ def wizard_object():
                     "wizard", step=1,
                     error="Streamer отклонил ключ (HTTP %s). Проверьте ключ интеграции." % check.status_code,
                 ))
+        except UnicodeEncodeError:
+            return redirect(url_for(
+                "wizard", step=1,
+                error="Ключ или адрес содержат не-ASCII символы. Скопируйте ключ заново при английской раскладке.",
+            ))
         except Exception as exc:
             return redirect(url_for(
                 "wizard", step=1, error="Streamer недоступен: %s" % exc,

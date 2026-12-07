@@ -55,7 +55,7 @@
     <label>Масштаб карты<input name="geo_zoom" type="number" value="{{ building.geo_zoom or 16 }}"></label>
   </div>
   <h2 style="margin-top:18px">Streamer и камеры</h2>
-  <p class="wiz-muted">Укажите адрес Streamer и ключ интеграции. Можно добавить несколько потоков: камеры импортируются из всех настроенных Streamer.</p>
+  <p class="wiz-muted">Укажите адрес Streamer и ключ: Streamer → Настройки → «API-токен» (кнопка «Сгенерировать»), либо ключ интеграции из config.yaml. Оба варианта принимаются.</p>
   <div class="wiz-grid">
     <label>Streamer URL<input name="streamer_url" value="{{ streamer_url }}" placeholder="http://192.168.1.106:8100"></label>
     <label>Ключ Streamer<input name="streamer_token" type="password" value="" placeholder="{% if has_streamer_token %}ключ сохранён — оставьте пустым{% else %}X-VHS-Key{% endif %}"></label>

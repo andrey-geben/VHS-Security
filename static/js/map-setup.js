@@ -25,7 +25,11 @@
   }
 
   function isTerritory() {
-    return selectedBuilding()?.kind === "territory";
+    const building = selectedBuilding();
+    if (building?.kind === "territory") return true;
+    const floor = selectedFloor();
+    if (!floor) return false;
+    return Number(floor.level) === 0 || /территор/i.test(String(floor.name || ""));
   }
 
   function selectedFloor() {

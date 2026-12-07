@@ -227,6 +227,7 @@
         attribution: useYandex ? "© Яндекс" : "© OpenStreetMap",
       }).addTo(state.geoMap);
       state.geoMap.on("click", (event) => {
+        if (handleGeoMeasureClick(event)) return;
         if (!state.footprintMode) return;
         state.footprintPoints.push([event.latlng.lat, event.latlng.lng]);
         window.L.circle(event.latlng, { radius: 4, color: "#c58b4b", fillOpacity: 1 }).addTo(state.geoLayer || state.geoMap);
@@ -393,6 +394,8 @@
     const empty = $("#setupEmpty");
     const link = $("#setupPlanLink");
     if (isTerritory()) {
+      $("#setupCalibrate").hidden = true;
+      $("#setupMeasure").hidden = false;
       $("#setupStage").hidden = true;
       $("#setupGeoStage").hidden = false;
       $("#geoBuildingTools").hidden = false;
@@ -404,6 +407,8 @@
       renderGeo();
       return;
     }
+    $("#setupCalibrate").hidden = false;
+    $("#setupMeasure").hidden = true;
     $("#setupStage").hidden = false;
     $("#setupGeoStage").hidden = true;
     $("#geoBuildingTools").hidden = true;
@@ -1261,6 +1266,41 @@
     state.geoGrid = group;
   }
 
+
+  function bindGeoMeasure() {
+    const button = $("#setupMeasure");
+    if (!button) return;
+    button.addEventListener("click", () => {
+      state.measureMode = !state.measureMode;
+      state.measurePoints = [];
+      button.classList.toggle("active", state.measureMode);
+      setStatus(state.measureMode
+        ? "Кликните две точки на карте для измерения расстояния."
+        : "Измерение выключено.");
+      if (!state.measureMode && state.measureLine) {
+        state.geoMap.removeLayer(state.measureLine);
+        state.measureLine = null;
+      }
+    });
+  }
+
+  function handleGeoMeasureClick(event) {
+    if (!state.measureMode) return false;
+    state.measurePoints = state.measurePoints || [];
+    state.measurePoints.push(event.latlng);
+    if (state.measurePoints.length < 2) {
+      setStatus("Первая точка. Кликните вторую.");
+      return true;
+    }
+    const [a, b] = state.measurePoints;
+    const meters = a.distanceTo(b);
+    state.measureLine = window.L.polyline([a, b], { color: "#f0b429", weight: 3, dashArray: "8 6" }).addTo(state.geoMap);
+    state.measureLine.bindPopup((meters >= 1000 ? (meters / 1000).toFixed(2) + " км" : Math.round(meters) + " м")).openPopup();
+    setStatus("Расстояние: " + (meters >= 1000 ? (meters / 1000).toFixed(2) + " км" : Math.round(meters) + " м"));
+    state.measurePoints = [];
+    return true;
+  }
+
   function renderMinimap() {
     const map = $("#setupMinimap");
     const image = $("#setupMinimapImage");
@@ -1436,6 +1476,7 @@
 
   bindScaleControls();
   bindZoomControls();
+  bindGeoMeasure();
   bindMinimap();
   $("#setupPlan")?.addEventListener("load", renderScaleGrid);
   load().then(() => setTimeout(renderScaleGrid, 400));

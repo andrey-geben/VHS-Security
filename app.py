@@ -1494,7 +1494,7 @@ def sync_event_journal(floor_id: int):
 
 
 def _authenticate(username: str, password: str):
-    if hmac.compare_digest(username, AUTH_USER) and hmac.compare_digest(password, AUTH_PASSWORD):
+    if hmac.compare_digest(str(username).encode("utf-8"), str(AUTH_USER).encode("utf-8")) and hmac.compare_digest(str(password).encode("utf-8"), str(AUTH_PASSWORD).encode("utf-8")):
         return {"username": username, "role": "admin"}
     row = one("SELECT * FROM users WHERE username=? AND active=1", (username,))
     if row and check_password_hash(row["password_hash"], password):
@@ -1559,7 +1559,7 @@ def _protect():
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         provided = request.headers.get("X-CSRF-Token") or request.form.get("_csrf", "")
         expected = session.get("_csrf", "")
-        if not expected or not hmac.compare_digest(provided, expected):
+        if not expected or not hmac.compare_digest(str(provided).encode("utf-8"), str(expected).encode("utf-8")):
             if request.path.startswith("/api/"):
                 return jsonify({"error": "csrf"}), 403
             return "CSRF token missing or invalid", 403
@@ -1592,7 +1592,7 @@ def login_required(view):
 def _access_device_ok() -> bool:
     expected = get_ingest_token()
     provided = (request.headers.get("X-VHS-Key") or request.headers.get("X-Access-Token") or "").strip()
-    return bool(expected and provided and hmac.compare_digest(expected, provided))
+    return bool(expected and provided and hmac.compare_digest(str(expected).encode("utf-8"), str(provided).encode("utf-8")))
 
 
 def _resident_record(username: str) -> dict:

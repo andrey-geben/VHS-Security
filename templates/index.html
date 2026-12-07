@@ -181,6 +181,17 @@ body[data-role="viewer"] .camera-editor input{pointer-events:none;opacity:.5}
   </div>
 </div>
 
+
+<div class="snapshot-overlay" id="clipModal" hidden>
+  <div class="snapshot-card">
+    <div class="snapshot-head"><div><div class="kicker">Событие</div><h2>Клип</h2></div><button type="button" class="ce-close" id="clipClose">×</button></div>
+    <p class="muted" id="clipCaption">Клип из архива VHS-Viewer</p>
+    <video id="clipVideo" controls autoplay playsinline style="width:100%;max-height:70vh;background:#000;display:block"></video>
+    <div class="snapshot-error" id="clipError" hidden></div>
+    <div class="snapshot-actions"><a class="ghost" id="clipOpen" target="_blank" rel="noopener">Открыть отдельно</a><button type="button" class="ghost" id="clipDownload">Скачать</button></div>
+  </div>
+</div>
+
 <div class="schedule-overlay" id="scheduleModal" hidden>
   <div class="schedule-card">
     <div class="snapshot-head"><div><div class="kicker">Охрана</div><h2>Расписание охраны</h2></div><button type="button" class="ce-close" id="scheduleClose">×</button></div>

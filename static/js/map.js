@@ -861,6 +861,44 @@ function applySnapshotZoom() {
   image.style.cursor = state.snapshotZoom > 1 ? "zoom-out" : "zoom-in";
 }
 
+function openClip(eventId) {
+  const modal = document.getElementById("clipModal");
+  const video = document.getElementById("clipVideo");
+  const error = document.getElementById("clipError");
+  if (!modal || !video) return;
+  const src = "/api/events/" + eventId + "/clip?v=" + Date.now();
+  error.hidden = true;
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  video.src = src;
+  const open = document.getElementById("clipOpen");
+  if (open) open.href = src;
+  const download = document.getElementById("clipDownload");
+  if (download) download.onclick = () => { window.location.href = src; };
+  video.onerror = () => {
+    error.hidden = false;
+    error.textContent = "Клип ещё записывается или недоступен. Проверьте архив Viewer.";
+  };
+  modal.hidden = false;
+  video.play().catch(() => {});
+}
+
+function closeClip() {
+  const modal = document.getElementById("clipModal");
+  const video = document.getElementById("clipVideo");
+  if (video) { video.pause(); video.removeAttribute("src"); video.load(); }
+  if (modal) modal.hidden = true;
+}
+
+document.getElementById("clipClose")?.addEventListener("click", closeClip);
+document.getElementById("clipModal")?.addEventListener("click", (event) => {
+  if (event.target.id === "clipModal") closeClip();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeClip();
+});
+
 function openSnapshot(eventId) {
   const event = (state.data?.floor?.events || []).find((e) => String(e.id) === String(eventId));
   if (!event?.snapshot_endpoint) { setStatus("У события нет снепшота."); return; }
@@ -984,7 +1022,7 @@ function renderEvents() {
       ${e.object_class ? `<span class="event-object">${esc(e.object_class)}${e.confidence ? " · " + Math.round(Number(e.confidence) * 100) + "%" : ""}</span>` : ""}
       <div class="event-actions">
         ${camera && state.data.streamer_url ? `<a href="${state.data.streamer_url}/player/${encodeURIComponent(camera.camera_ref)}" target="_blank" rel="noopener">Поток</a>` : ""}
-        ${e.source === "viewer" ? `<a href="/api/events/${e.id}/clip" target="_blank" rel="noopener">Клип</a>` : ""}
+        ${e.source === "viewer" ? `<button type="button" class="ghost" data-clip="${e.id}">Клип</button>` : ""}
         ${snapshot}
       </div>
     </article>`;
@@ -997,6 +1035,12 @@ function renderEvents() {
     node.addEventListener("click", (event) => {
       if (event.target.closest("button,a")) return;
       selectEvent(node.dataset.eventId);
+    });
+  });
+  list.querySelectorAll("[data-clip]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openClip(button.dataset.clip);
     });
   });
   list.querySelectorAll("[data-snapshot]").forEach((button) => {

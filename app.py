@@ -2915,6 +2915,50 @@ def api_alarms():
     return jsonify({"alarms": rows(sql, params)})
 
 
+@app.get("/api/events/<int:event_id>/clip")
+@login_required
+def api_event_clip(event_id: int):
+    """Проксирование клипа архива Viewer для события журнала."""
+    event = one("SELECT * FROM events WHERE id=?", (event_id,))
+    if not event:
+        return jsonify({"error": "not found"}), 404
+    try:
+        metadata = json.loads(event.get("metadata_json") or "{}")
+    except (TypeError, ValueError):
+        metadata = {}
+    if not isinstance(metadata, dict):
+        metadata = {}
+    ref = str(metadata.get("camera_ref") or "")
+    candidates = [str(metadata.get("camera_id") or ""), ref, (ref + "_s1") if ref else ""]
+    ts = metadata.get("ts") or event.get("ts") or 0
+    if not any(candidates) or not get_viewer_url() or not get_ingest_token():
+        return jsonify({"error": "viewer not configured"}), 503
+    response = None
+    bases = [get_viewer_url()]
+    if "127.0.0.1" not in get_viewer_url():
+        bases.append("http://127.0.0.1:8200")
+    for base in bases:
+      for stream in [item for item in candidates if item]:
+        try:
+            candidate = requests.get(
+                f"{base}/api/integration/clip",
+                params={"stream": stream, "ts": ts, "window": 600},
+                headers={"X-VHS-Key": get_ingest_token(), "X-Ingest-Token": get_ingest_token(),
+                         "X-VHS-Service": "security"},
+                timeout=30,
+            )
+        except requests.RequestException:
+            continue
+        if candidate.ok:
+            response = candidate
+            break
+      if response is not None:
+          break
+    if response is None:
+        return jsonify({"error": "clip not found"}), 404
+    return app.response_class(response.content, status=200, mimetype="video/mp4")
+
+
 @app.get("/api/events/<int:event_id>/snapshot")
 @login_required
 def api_event_snapshot(event_id: int):

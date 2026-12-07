@@ -984,6 +984,7 @@ function renderEvents() {
       ${e.object_class ? `<span class="event-object">${esc(e.object_class)}${e.confidence ? " · " + Math.round(Number(e.confidence) * 100) + "%" : ""}</span>` : ""}
       <div class="event-actions">
         ${camera && state.data.streamer_url ? `<a href="${state.data.streamer_url}/player/${encodeURIComponent(camera.camera_ref)}" target="_blank" rel="noopener">Поток</a>` : ""}
+        ${e.source === "viewer" ? `<a href="/api/events/${e.id}/clip" target="_blank" rel="noopener">Клип</a>` : ""}
         ${snapshot}
       </div>
     </article>`;

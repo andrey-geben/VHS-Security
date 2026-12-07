@@ -934,7 +934,13 @@ function renderEvents() {
     state.selectedEventId = null;
   }
   const previousScroll = list.scrollTop;
-  list.innerHTML = events.map((e) => {
+  const groups = new Map();
+  for (const event of events) {
+    const key = event.zone_name || "Без зоны";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(event);
+  }
+  const renderOne = (e) => {
     const camera = (state.data.floor.cameras || []).find((c) => Number(c.id) === Number(e.camera_id));
     const selected = String(e.id) === String(state.selectedEventId);
     const sourceLabel = e.source === "viewer" ? "Viewer" : (e.source === "streamer" ? "Streamer" : "");
@@ -948,12 +954,17 @@ function renderEvents() {
       <div class="event-head"><b>${esc(e.title)}</b>${sourceBadge}${e.alarm_id ? `<span class="alarm-badge">Тревога</span>` : ""}<time>${ts(e.ts)}</time></div>
       <p>${esc(e.camera_name || camera?.name || "Камера не привязана")}${camera ? ` · ${camera.armed ? "на охране" : "не на охране"}` : ""}${e.description ? ` · ${esc(e.description)}` : ""}</p>
       ${e.plate ? `<span class="plate">${esc(e.plate)}</span>` : ""}
+      ${e.object_class ? `<span class="event-object">${esc(e.object_class)}${e.confidence ? " · " + Math.round(Number(e.confidence) * 100) + "%" : ""}</span>` : ""}
       <div class="event-actions">
         ${camera && state.data.streamer_url ? `<a href="${state.data.streamer_url}/player/${encodeURIComponent(camera.camera_ref)}" target="_blank" rel="noopener">Поток</a>` : ""}
         ${snapshot}
       </div>
     </article>`;
-  }).join("");
+  };
+  list.innerHTML = Array.from(groups.entries()).map(([zoneName, zoneEvents]) =>
+    `<div class="event-group"><div class="event-group-head"><b>${esc(zoneName)}</b><span>${zoneEvents.length}</span></div>` +
+    zoneEvents.map(renderOne).join("") + "</div>"
+  ).join("");
   list.querySelectorAll(".event").forEach((node) => {
     node.addEventListener("click", (event) => {
       if (event.target.closest("button,a")) return;

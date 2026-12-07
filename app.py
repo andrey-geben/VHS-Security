@@ -1019,6 +1019,14 @@ def _event_with_snapshot(event: dict) -> dict:
     path = metadata.get("snapshot") if isinstance(metadata, dict) else ""
     event = dict(event)
     event["snapshot_endpoint"] = url_for("api_event_snapshot", event_id=event["id"]) if path else ""
+    if isinstance(metadata, dict):
+        event["object_class"] = (metadata.get("object") or metadata.get("object_class")
+                                 or metadata.get("label") or metadata.get("category") or "")
+        event["confidence"] = metadata.get("confidence")
+        event["plate_confidence"] = metadata.get("plate_confidence")
+        event["snapshot"] = path or ""
+    if not event.get("zone_name"):
+        event["zone_name"] = ""
     return event
 
 
@@ -1078,8 +1086,10 @@ def floor_payload(floor, include_events=False):
     if include_events:
         result["events"] = [
             _event_with_snapshot(e) for e in rows(
-                "SELECT e.*, c.name AS camera_name, a.id AS alarm_id, a.status AS alarm_status FROM events e "
+                "SELECT e.*, c.name AS camera_name, c.zone_id AS camera_zone_id, "
+                "z.name AS zone_name, a.id AS alarm_id, a.status AS alarm_status FROM events e "
                 "LEFT JOIN cameras c ON c.id=e.camera_id "
+                "LEFT JOIN zones z ON z.id=c.zone_id "
                 "LEFT JOIN alarms a ON a.event_id=e.id "
                 "WHERE c.floor_id=? OR c.floor_id IS NULL ORDER BY e.ts DESC LIMIT 100",
                 (floor["id"],),
@@ -2872,8 +2882,11 @@ def api_state():
 def api_events():
     floor_id = request.args.get("floor_id", type=int) or _default_floor_id()
     sql = (
-        "SELECT e.*, c.name AS camera_name, a.id AS alarm_id, a.status AS alarm_status FROM events e "
+        "SELECT e.*, c.name AS camera_name, c.floor_id AS camera_floor_id, "
+        "c.zone_id AS camera_zone_id, z.name AS zone_name, "
+        "a.id AS alarm_id, a.status AS alarm_status FROM events e "
         "LEFT JOIN cameras c ON c.id=e.camera_id "
+        "LEFT JOIN zones z ON z.id=c.zone_id "
         "LEFT JOIN alarms a ON a.event_id=e.id "
         "WHERE (c.floor_id=? OR c.floor_id IS NULL)"
     )

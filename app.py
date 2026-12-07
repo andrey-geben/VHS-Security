@@ -401,6 +401,8 @@ def init_db():
                 (zone_id, rule["weekday"], rule["arm_time"], rule["disarm_time"], rule["enabled"]),
             )
     floor_columns = {row[1] for row in db.execute("PRAGMA table_info(floors)").fetchall()}
+    if "real_width_m" not in floor_columns:
+        db.execute("ALTER TABLE floors ADD COLUMN real_width_m REAL NOT NULL DEFAULT 0")
     if "walls_json" not in floor_columns:
         db.execute("ALTER TABLE floors ADD COLUMN walls_json TEXT NOT NULL DEFAULT '[]'")
     zone_columns = {row[1] for row in db.execute("PRAGMA table_info(zones)").fetchall()}
@@ -3778,6 +3780,24 @@ def _point_in_polygon(x: float, y: float, points: list) -> bool:
             inside = not inside
         j = i
     return inside
+
+
+@app.post("/api/floors/<int:floor_id>/scale")
+@admin_required
+def api_floor_scale(floor_id: int):
+    data = request.get_json(silent=True) or {}
+    try:
+        real_width_m = float(data.get("real_width_m") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "real_width_m должен быть числом"}), 400
+    if real_width_m < 0 or real_width_m > 10000:
+        return jsonify({"error": "Недопустимая ширина плана"}), 400
+    db = get_db()
+    if not db.execute("SELECT id FROM floors WHERE id=?", (floor_id,)).fetchone():
+        return jsonify({"error": "этаж не найден"}), 404
+    db.execute("UPDATE floors SET real_width_m=? WHERE id=?", (real_width_m, floor_id))
+    db.commit()
+    return jsonify({"ok": True, "floor_id": floor_id, "real_width_m": real_width_m})
 
 
 @app.post("/api/floors/<int:floor_id>/zones")

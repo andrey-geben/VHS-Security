@@ -234,6 +234,7 @@
     setPair("#floorAngle", "#floorAngleRange", Number(camera.angle) || 0);
     setPair("#floorFov", "#floorFovRange", Number(camera.fov) || 70);
     setPair("#floorRange", "#floorRangeRange", Number(camera.view_range) || 35);
+    updateRangeMeters();
   }
 
   function previewFloorCamera() {
@@ -245,6 +246,7 @@
     setPair("#floorAngle", "#floorAngleRange", camera.angle);
     setPair("#floorFov", "#floorFovRange", camera.fov);
     setPair("#floorRange", "#floorRangeRange", camera.view_range);
+    updateRangeMeters();
   }
 
   function selectGeoCamera(camera) {
@@ -957,6 +959,85 @@
     }
   });
 
+
+  function currentFloor() {
+    return (state.data?.floors || []).find((f) => String(f.id) === String(state.floorId));
+  }
+
+  function updateRangeMeters() {
+    const label = $("#floorRangeMeters");
+    const floor = currentFloor();
+    if (!label) return;
+    const meters = Number(floor?.real_width_m) || 0;
+    const percent = Number($("#floorRange")?.value) || 0;
+    label.textContent = meters
+      ? "≈ " + (percent / 100 * meters).toFixed(1) + " м"
+      : "масштаб не задан";
+  }
+
+  function renderScaleGrid() {
+    const grid = $("#setupGrid"), img = $("#setupPlan");
+    if (!grid || !img) return;
+    const floor = currentFloor();
+    const meters = Number(floor?.real_width_m) || 0;
+    const width = $("#setupRealWidth");
+    if (width) width.value = meters ? String(meters) : "";
+    updateRangeMeters();
+    if (!meters || img.hidden || !img.clientWidth) {
+      grid.hidden = true;
+      return;
+    }
+    const stage = $("#setupStage");
+    const stageRect = stage.getBoundingClientRect();
+    const imgRect = img.getBoundingClientRect();
+    if (imgRect.width < 50) { setTimeout(renderScaleGrid, 250); return; }
+    const widthPx = imgRect.width, heightPx = imgRect.height;
+    let stepM = 0, stepPx = 0;
+    for (const candidate of [1, 2, 5, 10, 20, 25, 50, 100, 200, 500]) {
+      const px = widthPx * (candidate / meters);
+      if (px >= 28) { stepM = candidate; stepPx = px; break; }
+    }
+    if (!stepPx) { grid.hidden = true; return; }
+    grid.hidden = false;
+    grid.style.zIndex = "5";
+    grid.style.left = (imgRect.left - stageRect.left) + "px";
+    grid.style.top = (imgRect.top - stageRect.top) + "px";
+    grid.style.width = widthPx + "px";
+    grid.style.height = heightPx + "px";
+    grid.style.backgroundSize = stepPx + "px " + stepPx + "px";
+    grid.title = "Сетка: шаг " + stepM + " м (ширина плана " + meters + " м)";
+  }
+
+  async function saveFloorScale() {
+    const floor = currentFloor();
+    const input = $("#setupRealWidth");
+    if (!floor || !input) return;
+    const value = Number(input.value) || 0;
+    try {
+      const response = await fetch(`/api/floors/${floor.id}/scale`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": window.CSRF_TOKEN },
+        body: JSON.stringify({ real_width_m: value }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      floor.real_width_m = value;
+      renderScaleGrid();
+      setStatus(value ? `Масштаб сохранён: ${value} м` : "Масштаб сброшен");
+    } catch (error) {
+      setStatus("Ошибка масштаба: " + error.message);
+    }
+  }
+
+  function bindScaleControls() {
+    $("#setupSaveScale")?.addEventListener("click", saveFloorScale);
+    $("#setupRealWidth")?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); saveFloorScale(); }
+    });
+    $("#floorRange")?.addEventListener("input", updateRangeMeters);
+    $("#floorRangeRange")?.addEventListener("input", updateRangeMeters);
+    window.addEventListener("resize", renderScaleGrid);
+  }
+
   async function load() {
     try {
       state.data = await api("/api/map-setup");
@@ -977,6 +1058,7 @@
         if (first) state.floorId = first.id;
       }
       renderAll();
+      renderScaleGrid();
       if (!state.floorSelected && !state.geoSelected) {
         const floorCameras = (state.data.cameras || []).filter(
           (camera) => String(camera.floor_id) === String(state.floorId)
@@ -989,5 +1071,7 @@
     }
   }
 
-  load();
+  bindScaleControls();
+  $("#setupPlan")?.addEventListener("load", renderScaleGrid);
+  load().then(() => setTimeout(renderScaleGrid, 400));
 })();

@@ -396,6 +396,10 @@
     if (isTerritory()) {
       $("#setupCalibrate").hidden = true;
       $("#setupMeasure").hidden = false;
+      const stepInput = $("#setupGridStep");
+      if (stepInput && Number(stepInput.value) < 5) stepInput.value = "10";
+      const scaleInfo = $("#setupScaleInfo");
+      if (scaleInfo) scaleInfo.textContent = "1 клетка = " + (Number(stepInput?.value) || 10) + " м";
       $("#setupStage").hidden = true;
       $("#setupGeoStage").hidden = false;
       $("#geoBuildingTools").hidden = false;
@@ -1260,7 +1264,7 @@
     const latSpan = bounds.getNorth() - bounds.getSouth();
     const lonSpan = bounds.getEast() - bounds.getWest();
     const stepInput = Number($("#setupGridStep")?.value) || 1;
-    let stepMeters = Math.max(10, stepInput * 10);
+    let stepMeters = Math.max(1, stepInput);
     const metersPerDegLat = 111320;
     const metersPerDegLon = 111320 * Math.cos(center.lat * Math.PI / 180);
     let stepLat = stepMeters / metersPerDegLat;
@@ -1315,7 +1319,17 @@
     const meters = a.distanceTo(b);
     state.measureLine = window.L.polyline([a, b], { color: "#f0b429", weight: 3, dashArray: "8 6" }).addTo(state.geoMap);
     state.measureLine.bindPopup((meters >= 1000 ? (meters / 1000).toFixed(2) + " км" : Math.round(meters) + " м")).openPopup();
-    setStatus("Расстояние: " + (meters >= 1000 ? (meters / 1000).toFixed(2) + " км" : Math.round(meters) + " м"));
+    const cell = Math.max(1, Math.round(meters));
+    const stepInput = $("#setupGridStep");
+    if (stepInput) stepInput.value = String(cell);
+    state.gridEnabled = true;
+    const toggle = $("#setupGridToggle");
+    if (toggle) toggle.checked = true;
+    localStorage.setItem("vhsGridEnabled", "1");
+    renderGeoGrid();
+    const info = $("#setupScaleInfo");
+    if (info) info.textContent = "1 клетка = " + cell + " м";
+    setStatus("Расстояние: " + (meters >= 1000 ? (meters / 1000).toFixed(2) + " км" : Math.round(meters) + " м") + ". Клетка сетки = " + cell + " м.");
     state.measurePoints = [];
     return true;
   }

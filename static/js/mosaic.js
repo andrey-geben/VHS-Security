@@ -440,21 +440,31 @@
   }
 
   async function connectTile(tile, camera) {
-    if (!camera.stream_url || state.players.has(camera.id) || state.connecting.has(camera.id)) return;
+    const fresh = state.cameraById.get(String(camera.id));
+    const streamUrl = (fresh && fresh.stream_url) || camera.stream_url;
+    if (!streamUrl || state.players.has(camera.id) || state.connecting.has(camera.id)) return;
     const video = tile.querySelector("video");
     if (!video || !window.VHSWhep) return;
+    video.muted = true;
+    video.autoplay = true;
+    video.setAttribute("playsinline", "");
     state.connecting.add(camera.id);
     let handle = null;
     try {
-      handle = await window.VHSWhep.connect(video, camera.stream_url, {
+      handle = await window.VHSWhep.connect(video, streamUrl, {
         onState(status) {
           if (status === "playing") {
+            const placeholder = tile.querySelector(".mosaic-placeholder");
+            if (placeholder) placeholder.remove();
+            try { video.play().catch(() => {}); } catch (e) {}
             const old = tile.querySelector(".mosaic-player-error");
             if (old) old.remove();
             const retry = state.reconnectTimers.get(camera.id);
             if (retry) { clearTimeout(retry); state.reconnectTimers.delete(camera.id); }
           }
           if (status === "failed" || status === "disconnected") {
+            const placeholder = tile.querySelector(".mosaic-placeholder");
+            if (placeholder) placeholder.textContent = "Поток недоступен, переподключение…";
             if (state.players.get(camera.id) === handle) state.players.delete(camera.id);
             scheduleReconnect(tile, state.cameraById.get(camera.id) || camera);
           }
@@ -506,16 +516,29 @@
   }
 
   function renderGrid(detail) {
-    teardown();
     const root = document.getElementById("mosaicGroups");
     if (!root) return;
-    root.innerHTML = "";
     if (!detail || !detail.cameras.length) {
+      teardown();
       root.innerHTML = '<p class="muted">Камеры не найдены. Проверьте синхронизацию со Streamer.</p>';
       return;
     }
     const start = state.page * state.perPage;
     const cameras = detail.cameras.slice(start, start + state.perPage);
+    const signature = cameras.map((c) => c.id + ":" + (c.stream_url || "")).join("|");
+    if (state.gridSignature === signature && root.querySelector(".mosaic-tile")) {
+      for (const camera of cameras) {
+        const tile = root.querySelector('.mosaic-tile[data-camera-id="' + camera.id + '"]');
+        if (tile) {
+          updateTile(tile, camera);
+          if (!state.players.has(camera.id)) connectTile(tile, camera);
+        }
+      }
+      return;
+    }
+    state.gridSignature = signature;
+    teardown();
+    root.innerHTML = "";
     const section = document.createElement("section");
     section.className = "mosaic-group";
     const grid = document.createElement("div");
@@ -538,10 +561,6 @@
           <b class="mosaic-name">${esc(camera.name)}</b>
           <span class="mosaic-meta">${esc(camera.building_name || "")} · ${esc(camera.floor_name || "")}${camera.zone_name ? ` · ${esc(camera.zone_name)}` : ""}</span>
         </div>`;
-      if (camera.stream_url) {
-        const placeholder = tile.querySelector(".mosaic-placeholder");
-        if (placeholder) placeholder.remove();
-      }
       updateTile(tile, camera);
       tile.addEventListener("click", () => openMosaicFullscreen(state.cameraById.get(String(camera.id)) || camera));
       tile.title = "Открыть камеру на весь экран";

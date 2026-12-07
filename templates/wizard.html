@@ -42,7 +42,28 @@
 <h1>Мастер настройки объекта</h1>
 <div class="wiz-steps">
   <a class="wiz-step {% if step == 1 %}active{% endif %}" href="{{ url_for('wizard', step=1) }}">1. Объект и камеры</a>
-  <a class="wiz-step {% if step == 2 %}active{% endif %}" href="{{ url_for('wizard', step=2) }}">2. Этажи и планы</a>
+  <a class="wiz-step {% if step == 2 %}
+<div class="wiz-card">
+  <h2>Быстрое копирование этажей</h2>
+  <p class="wiz-muted">{{ suggestion_text }} После создания имена можно изменить кнопкой «ред.» у этажа.</p>
+  <form method="post" class="wiz-add-floor" id="bulkCopyForm"
+        data-action-template="{{ url_for('wizard_floor_duplicate_many', floor_id=0) }}"
+        onsubmit="return bulkCopy(this);">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>Этаж-образец
+      <select name="source_id">
+        {% for floor in floors %}
+        <option value="{{ floor.id }}">{{ floor.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Количество<input type="number" name="count" min="1" max="50" value="{{ suggest_count }}"></label>
+    <label>Начать с №<input type="number" name="start" min="1" max="500" value="{{ suggest_start }}"></label>
+    <label>Шаблон имени<input name="name_tpl" value="{n} этаж"></label>
+    <div class="wiz-actions"><button class="wiz-btn" type="submit">Создать копии</button></div>
+  </form>
+</div>
+active{% endif %}" href="{{ url_for('wizard', step=2) }}">2. Этажи и планы</a>
   <a class="wiz-step {% if step == 3 %}active{% endif %}" href="{{ url_for('wizard', step=3) }}">3. Камеры по этажам</a>
   <a class="wiz-step {% if step == 4 %}active{% endif %}" href="{{ url_for('wizard', step=4) }}">4. Расстановка на плане</a>
 </div>
@@ -275,6 +296,13 @@ document.querySelectorAll('.wiz-assign').forEach(function(select){
 </div>
 {% endif %}
 <script>
+function bulkCopy(form){
+  var template = form.getAttribute('data-action-template') || '';
+  var source = form.source_id.value;
+  form.action = template.replace('/0/', '/' + source + '/');
+  return true;
+}
+
 function dupMany(form){
   var base = form.dataset.floorName || 'Этаж';
   var count = window.prompt('Сколько копий создать?', '12');

@@ -2451,6 +2451,57 @@ def wizard():
     except ValueError:
         step = 1
 
+    words = {
+        "первый": 1, "второй": 2, "третий": 3, "четвертый": 4, "четвёртый": 4,
+        "пятый": 5, "шестой": 6, "седьмой": 7, "восьмой": 8, "девятый": 9,
+        "десятый": 10, "одиннадцатый": 11, "двенадцатый": 12, "тринадцатый": 13,
+        "четырнадцатый": 14, "пятнадцатый": 15, "шестнадцатый": 16,
+        "семнадцатый": 17, "восемнадцатый": 18, "девятнадцатый": 19, "двадцатый": 20,
+    }
+    numbers = []
+    for floor in floors:
+        name = (floor.get("name") or "").lower()
+        match = re.search(r"(\d+)", name)
+        if match:
+            numbers.append(int(match.group(1)))
+            continue
+        for word, value in words.items():
+            if word in name:
+                numbers.append(value)
+                break
+    suggestion_text = "Выберите этаж-образец и количество копий."
+    suggest_start = (max(numbers) + 1) if numbers else 2
+    suggest_count = 1
+    if numbers:
+        biggest = max(numbers)
+        missing = [n for n in range(1, biggest + 1) if n not in numbers]
+        if missing:
+            ranges = []
+            start = missing[0]
+            previous = missing[0]
+            for number in missing[1:]:
+                if number == previous + 1:
+                    previous = number
+                    continue
+                ranges.append((start, previous))
+                start = previous = number
+            ranges.append((start, previous))
+            parts = []
+            for first, last in ranges:
+                parts.append(str(first) if first == last else "%d–%d" % (first, last))
+            suggestion_text = "Обнаружены пропуски: %s. Предлагаю создать %d копий с номерами %s." % (
+                ", ".join(parts), len(missing),
+                ", ".join(str(n) for n in missing),
+            )
+            suggest_start = missing[0]
+            suggest_count = len(missing)
+        else:
+            suggestion_text = "Все номера заполнены, последний — %d. Предлагаю добавить №%d." % (
+                biggest, biggest + 1,
+            )
+            suggest_start = biggest + 1
+            suggest_count = 1
+
     return render_template(
         "wizard.html",
         step=step,
@@ -2459,6 +2510,9 @@ def wizard():
         cameras=cameras,
         streamer_url=get_streamer_url(),
         has_streamer_token=bool(get_streamer_token()),
+        suggestion_text=suggestion_text,
+        suggest_start=suggest_start,
+        suggest_count=suggest_count,
         error=(request.args.get("error") or "").strip(),
     )
 

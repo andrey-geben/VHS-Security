@@ -13,27 +13,48 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v=4">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=9">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile.css') }}?v=1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vhs-nav.css') }}?v=1">
+  <script src="{{ url_for('static', filename='js/vhs-nav.js') }}?v=1" defer></script>
   <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
 </head>
 <body data-role="{{ user.role if user else 'viewer' }}">
-<header class="topbar">
-  <a class="brand" href="{{ url_for('index') }}"><span class="mark">VS</span><span><b>VHS-Security</b><small>карта · камеры · события</small></span></a>
-  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Меню">☰</button>
-  <nav>
-    <a href="{{ url_for('index') }}">Карта</a>
-    <a href="{{ url_for('mosaic_page') }}">Мозаика</a>
-    {% if streamer_ui %}<a href="{{ streamer_ui }}" target="_blank" rel="noopener">Стример</a>{% endif %}
-    {% if viewer_ui %}<a href="{{ viewer_ui }}" target="_blank" rel="noopener">Аналитика</a>{% endif %}
-    <a href="{{ url_for('security_archive_page') }}">Архив</a>
-    <a href="{{ url_for('resident_page') }}">Житель</a>
-    {% if user and user.role == 'admin' %}<a href="{{ url_for('automation_page') }}">Автоматизация</a>{% endif %}
-    {% if user and user.role == 'admin' %}<a href="{{ url_for('wizard') }}">Мастер настройки</a><a href="{{ url_for('settings') }}">Настройки</a>{% endif %}
-    <a href="{{ url_for('system_page') }}">Система</a>
-    <button type="button" class="theme-toggle" id="theme-toggle" title="Переключить тему">🌙</button>
-    {% if user %}
-    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link" type="submit">Выйти</button></form>
+<header class="vhs-topbar">
+  <a class="vhs-brand" href="{{ url_for('index') }}">
+    <span class="vhs-logo">VS</span>
+    <span class="vhs-brand-text"><b>VHS-Security</b><small>карта · камеры · события</small></span>
+  </a>
+  <button class="vhs-burger" id="vhs-burger" type="button" aria-label="Меню" aria-expanded="false">☰</button>
+  <nav class="vhs-menu" id="vhs-menu">
+    <a class="vhs-link{% if request.endpoint == 'index' %} active{% endif %}" href="{{ url_for('index') }}">Карта</a>
+    <a class="vhs-link{% if request.endpoint == 'mosaic_page' %} active{% endif %}" href="{{ url_for('mosaic_page') }}">Мозаика</a>
+    <a class="vhs-link{% if request.endpoint == 'security_archive_page' %} active{% endif %}" href="{{ url_for('security_archive_page') }}">Архив</a>
+    <a class="vhs-link{% if request.endpoint == 'resident_page' %} active{% endif %}" href="{{ url_for('resident_page') }}">Житель</a>
+    {% if user and user.role == 'admin' %}<a class="vhs-link{% if request.endpoint == 'automation_page' %} active{% endif %}" href="{{ url_for('automation_page') }}">Автоматизация</a>{% endif %}
+    {% if streamer_ui %}<a class="vhs-link vhs-external" href="{{ streamer_ui }}" target="_blank" rel="noopener">Стример</a>{% endif %}
+    {% if viewer_ui %}<a class="vhs-link vhs-external" href="{{ viewer_ui }}" target="_blank" rel="noopener">Аналитика</a>{% endif %}
+    {% if user and user.role == 'admin' %}
+    <div class="vhs-dropdown">
+      <button class="vhs-link vhs-drop-btn" type="button">Настройки <span class="vhs-caret">▾</span></button>
+      <div class="vhs-submenu">
+        <a href="{{ url_for('wizard') }}">Мастер настройки <small>объект · планы</small></a>
+        <a href="{{ url_for('settings') }}">Настройки <small>интеграция</small></a>
+        <div class="vhs-sep"></div>
+        <a href="{{ url_for('system_page') }}">Система <small>модули VHS</small></a>
+        <a href="{{ url_for('about') }}">О программе</a>
+      </div>
+    </div>
     {% endif %}
   </nav>
+  <div class="vhs-right">
+    {% if user %}<span class="vhs-user"><b>{{ user.username }}</b> · {{ user.role }}</span>{% endif %}
+    <button type="button" class="vhs-btn-out" id="theme-toggle" title="Тема">🌙</button>
+    {% if user %}
+    <form method="post" action="{{ url_for('logout') }}" style="margin:0">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="vhs-btn-out" type="submit">Выход</button>
+    </form>
+    {% endif %}
+  </div>
 </header>
 <main>{% block content %}{% endblock %}</main>
 <footer class="vhs-footer">

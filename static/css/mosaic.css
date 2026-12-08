@@ -1,5 +1,6 @@
 body.mosaic-body{overflow:hidden;height:100dvh;display:flex;flex-direction:column}
-body.mosaic-body .vhs-footer{display:none}
+body.mosaic-body{padding-bottom:34px}
+body.mosaic-body .vhs-footer{display:flex}
 body.mosaic-body .topbar{flex:0 0 auto}
 body.mosaic-body main{flex:1 1 auto;min-height:0;height:auto;overflow:hidden}
 .mosaic-page{height:100%;box-sizing:border-box;padding:10px 16px 12px;max-width:1900px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden}

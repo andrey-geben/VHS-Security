@@ -1,47 +1,71 @@
 {% extends "base.html" %}
 {% block title %}Система — VHS-Security{% endblock %}
 {% block content %}
-<div class="settings">
-  <div class="toolbar"><div><div class="kicker">Единая система</div><h1>Модули VHS</h1></div><a class="button" href="{{ url_for('index') }}">← На карту</a></div>
-  <div class="settings-grid">
-  {% for module in modules %}
-    <section class="card">
-      <h2>{{ module.name }}</h2>
-      <p class="muted">{{ module.role }}</p>
-      {% if module.url %}<p class="muted">{{ module.url }}</p>
-        <p>{% if module.online %}<span class="dot ok"></span>онлайн{% else %}<span class="dot alarm"></span>недоступен{% endif %}</p>
-        <a class="button" href="{{ module.url }}" target="_blank" rel="noopener">Открыть</a>
-      {% else %}<p class="muted">URL не указан в настройках интеграции</p>{% endif %}
+<div class="vhs-page">
+  <div class="vhs-page-head">
+    <div>
+      <div class="vhs-kicker">Единая система</div>
+      <h1>Модули VHS</h1>
+      <p class="vhs-subtitle">Streamer отдаёт видео и события, Viewer распознаёт объекты и номера, Security показывает карту, журнал и тревоги.</p>
+    </div>
+    <div class="vhs-actions">
+      <a class="vhs-btn ghost" href="{{ url_for('index') }}">← На карту</a>
+      <a class="vhs-btn" href="{{ url_for('settings') }}">Настроить интеграцию</a>
+    </div>
+  </div>
+
+  <div class="vhs-grid">
+    {% for module in modules %}
+    <section class="vhs-card">
+      <div class="vhs-card-head">
+        <h2>{{ module.name }}</h2>
+        {% if module.url %}
+          {% if module.online %}<span class="vhs-badge ok">онлайн</span>{% else %}<span class="vhs-badge err">недоступен</span>{% endif %}
+        {% else %}
+          <span class="vhs-badge warn">не настроен</span>
+        {% endif %}
+      </div>
+      <p class="vhs-hint" style="font-size:12px;margin:0 0 8px">{{ module.role }}</p>
+      {% if module.url %}
+        <p class="vhs-hint" style="margin:0 0 12px;word-break:break-all"><code>{{ module.url }}</code></p>
+        <a class="vhs-btn" href="{{ module.url }}" target="_blank" rel="noopener">Открыть ↗</a>
+      {% else %}
+        <p class="vhs-hint" style="margin:0">URL не указан в настройках интеграции.</p>
+      {% endif %}
     </section>
-  {% endfor %}
+    {% endfor %}
   </div>
-  <div class="card" style="margin-top:16px">
-    <h2>Как это связано</h2>
-    <p class="muted">Streamer отдаёт камеры и события, Viewer агрегирует один или несколько Streamer и передаёт номера/объекты, Security показывает карту и журнал.</p>
-    <table class="about-table">
-      <tr><td>1. Streamer</td><td>«Настройки → Безопасность → Ключ интеграции».</td></tr>
-      <tr><td>2. Viewer</td><td>«Настройки → Серверы VHS-Streamer»: URL + ключ каждого Streamer; «Внутренний API и ключи»: ключ Viewer для Security.</td></tr>
-      <tr><td>3. Security</td><td>«Настройки → Интеграция VHS»: Viewer URL, ключ Viewer, при необходимости Streamer URL и ключ.</td></tr>
+
+  <section class="vhs-card" style="margin-top:16px">
+    <div class="vhs-card-head"><h2>Как это связано</h2></div>
+    <table class="vhs-table">
+      <thead><tr><th>Шаг</th><th>Где настроить</th></tr></thead>
+      <tbody>
+        <tr><td><b>Streamer</b></td><td>«Настройки → Безопасность → Ключ интеграции».</td></tr>
+        <tr><td><b>Viewer</b></td><td>«Настройки → Серверы VHS-Streamer»: URL + ключ каждого Streamer; «Внутренний API и ключи»: ключ Viewer для Security.</td></tr>
+        <tr><td><b>Security</b></td><td>«Настройки → Интеграция VHS»: Viewer URL, ключ Viewer, при необходимости Streamer URL и ключ.</td></tr>
+      </tbody>
     </table>
-    <p class="muted" style="margin-top:8px">
-      Заголовок: <code>X-VHS-Key</code> (совместим с <code>X-Ingest-Token</code>
-      и <code>X-API-Token</code>). Проверка: <code>/api/integration/info</code>
-      у Streamer, Viewer и Security.
+    <p class="vhs-hint" style="margin-top:10px">
+      Заголовок <code>X-VHS-Key</code> (совместим с <code>X-Ingest-Token</code> и <code>X-API-Token</code>).
+      Проверка: <code>/api/integration/info</code> у Streamer, Viewer и Security.
     </p>
-    <p><a class="button" href="{{ url_for('settings') }}">Настроить интеграцию</a></p>
-  </div>
-  <div class="card" style="margin-top:16px">
-    <h2>Сервис</h2>
-    <p class="muted">Перезапуск VHS-Security. Страница перезагрузится автоматически.</p>
-    <button type="button" id="restart-service" class="button">Перезапустить сервис</button>
-    <span class="muted" id="restart-status" style="margin-left:10px;font-size:12px"></span>
-  </div>
+  </section>
+
+  <section class="vhs-card">
+    <div class="vhs-card-head"><h2>Сервис</h2><span class="vhs-badge">VHS-Security</span></div>
+    <p class="vhs-hint" style="margin:0 0 12px">Перезапуск приложения. Страница перезагрузится автоматически через несколько секунд.</p>
+    <div class="vhs-actions">
+      <button type="button" id="restart-service" class="vhs-btn primary">Перезапустить сервис</button>
+      <span class="vhs-hint" id="restart-status"></span>
+    </div>
+  </section>
 </div>
 <script>
 document.getElementById('restart-service').addEventListener('click', async () => {
   if (!confirm('Перезапустить VHS-Security?')) return;
   document.getElementById('restart-status').textContent = 'Перезапуск…';
-  const token = (document.querySelector('meta[name=\"csrf-token\"]') || {}).content || window.CSRF_TOKEN || '';
+  const token = (document.querySelector('meta[name="csrf-token"]') || {}).content || window.CSRF_TOKEN || '';
   try { await fetch('/api/system/restart', {method: 'POST', credentials: 'same-origin',
     headers: {'X-CSRF-Token': token}}); } catch (error) {}
   setTimeout(() => window.location.reload(), 7000);

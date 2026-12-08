@@ -4710,15 +4710,24 @@ def api_system_stats():
 @login_required
 def system_page():
     modules = [
-        {"name": "VHS-Viewer", "role": "Камеры, потоки, ALPR и события", "url": get_viewer_url()},
+        {"name": "VHS-Streamer", "role": "Камеры, потоки, запись, ONVIF-прокси",
+         "url": get_streamer_url(), "key": get_streamer_token()},
+        {"name": "VHS-Viewer", "role": "Аналитика, распознавание, архив",
+         "url": get_viewer_url(), "key": ""},
     ]
     for module in modules:
         module["online"] = None
         if module["url"]:
+            headers = {}
+            if module.get("key"):
+                headers = {"X-VHS-Key": module["key"], "X-Ingest-Token": module["key"]}
             try:
-                module["online"] = requests.get(
-                    module["url"].rstrip("/") + "/api/integration/info", timeout=2
-                ).ok
+                response = requests.get(
+                    module["url"].rstrip("/") + "/api/integration/info",
+                    headers=headers, timeout=2,
+                )
+                # 401/403 = сервис жив, но требует ключ — это не «недоступен».
+                module["online"] = response.status_code < 500
             except requests.RequestException:
                 module["online"] = False
     return render_template("system.html", modules=modules)

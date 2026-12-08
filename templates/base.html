@@ -52,7 +52,8 @@
   </nav>
   <div class="vhs-right">
     {% if user %}<span class="vhs-user"><b>{{ user.username }}</b> · {{ user.role }}</span>{% endif %}
-    <button type="button" class="vhs-btn-out" id="theme-toggle" title="Тема">🌙</button>
+    <button type="button" class="vhs-btn-out" onclick="toggleFullscreen()" title="Полный экран">⛶</button>
+        <button type="button" class="vhs-btn-out" id="theme-toggle" title="Тема">🌙</button>
     {% if user %}
     <form method="post" action="{{ url_for('logout') }}" style="margin:0">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

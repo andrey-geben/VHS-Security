@@ -8,13 +8,11 @@
   .archive-head p{margin:6px 0 0;color:var(--muted);font-size:11px;max-width:820px}
   .archive-status{display:flex;gap:12px;flex-wrap:wrap;border:1px solid #2a4152;background:#0b1b24;border-radius:7px;padding:9px 12px;color:var(--muted);font-size:10px}
   .archive-status b{color:var(--text)}
-  .archive-mosaic{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
-  .archive-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:6px;min-height:150px;padding:16px;border-radius:12px;border:1px solid #22323f;background:linear-gradient(160deg,#0d2029,#050d12 70%);color:#eaf6fa;cursor:pointer;text-align:left;overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.28);transition:border-color .15s ease,transform .15s ease}
-  .archive-tile:hover{border-color:rgba(73,198,212,.6);transform:translateY(-1px)}
-  .archive-tile .tile-icon{position:absolute;top:14px;right:14px;font-size:18px;opacity:.9}
-  .archive-tile .tile-name{font-size:15px;font-weight:800;letter-spacing:.01em}
-  .archive-tile .tile-meta{font-size:10.5px;color:#8fa8ba}
-  .archive-tile .tile-arrow{margin-top:4px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#49c6d4}
+  .archive-mosaic{display:flex;flex-wrap:wrap;gap:10px}
+  .archive-tile{display:inline-flex;text-transform:none!important;letter-spacing:normal!important;align-items:center;gap:9px;padding:10px 14px;border-radius:10px;border:1px solid #22323f;background:#0d2029;color:#eaf6fa;cursor:pointer;text-align:left;font-size:13.5px;font-weight:700;transition:border-color .15s ease,background .15s ease}
+  .archive-tile:hover{border-color:rgba(73,198,212,.6);background:#102a35}
+  .archive-tile .tile-icon{font-size:14px;opacity:.9}
+  .archive-tile .tile-name{font-size:13.5px;font-weight:700}
   .archive-card{border:1px solid #2a4152;background:#0b1b24;border-radius:8px;padding:13px}
   .archive-card h2{margin:0 0 3px;font-size:15px}
   .archive-card .hint{margin:0 0 11px;color:var(--muted);font-size:10px;line-height:1.45}
@@ -146,8 +144,6 @@
         '<button type="button" class="archive-tile" data-open="'+esc(archiveId)+'" data-name="'+esc(c.name || c.id)+'">' +
         '<span class="tile-icon">📼</span>' +
         '<span class="tile-name">'+esc(c.name || c.id)+'</span>' +
-        '<span class="tile-meta">'+esc(c.object_name || 'Архив камеры')+'</span>' +
-        '<span class="tile-arrow">Открыть архив</span>' +
         '</button>'
         );
       }).join('');

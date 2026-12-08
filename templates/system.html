@@ -30,5 +30,21 @@
     </p>
     <p><a class="button" href="{{ url_for('settings') }}">Настроить интеграцию</a></p>
   </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Сервис</h2>
+    <p class="muted">Перезапуск VHS-Security. Страница перезагрузится автоматически.</p>
+    <button type="button" id="restart-service" class="button">Перезапустить сервис</button>
+    <span class="muted" id="restart-status" style="margin-left:10px;font-size:12px"></span>
+  </div>
 </div>
+<script>
+document.getElementById('restart-service').addEventListener('click', async () => {
+  if (!confirm('Перезапустить VHS-Security?')) return;
+  document.getElementById('restart-status').textContent = 'Перезапуск…';
+  const token = (document.querySelector('meta[name=\"csrf-token\"]') || {}).content || window.CSRF_TOKEN || '';
+  try { await fetch('/api/system/restart', {method: 'POST', credentials: 'same-origin',
+    headers: {'X-CSRF-Token': token}}); } catch (error) {}
+  setTimeout(() => window.location.reload(), 7000);
+});
+</script>
 {% endblock %}

@@ -4568,6 +4568,42 @@ def viewer_event_ingest():
     return jsonify({"ok": True, "accepted": accepted})
 
 
+
+# --- Внешние сервисы: кнопки только если связан и онлайн ---
+_EXT_LINKS = {"ts": {}, "ok": {}}
+
+
+def _external_online(base: str) -> bool:
+    import time as _time
+
+    base = (base or "").rstrip("/")
+    if not base:
+        return False
+    now = _time.time()
+    cached = _EXT_LINKS["ts"].get(base)
+    if cached is not None and now - cached < 15:
+        return bool(_EXT_LINKS["ok"].get(base))
+    ok = False
+    try:
+        response = requests.get(base + "/api/integration/info", timeout=2)
+        ok = response.status_code < 500
+    except Exception:
+        ok = False
+    _EXT_LINKS["ts"][base] = now
+    _EXT_LINKS["ok"][base] = ok
+    return ok
+
+
+@app.context_processor
+def _external_links():
+    streamer = get_streamer_url()
+    viewer = get_viewer_url()
+    return {
+        "streamer_ui": streamer if streamer and _external_online(streamer) else "",
+        "viewer_ui": viewer if viewer and _external_online(viewer) else "",
+    }
+
+
 with app.app_context():
     init_db()
     cleanup_phantom_zones()

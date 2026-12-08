@@ -22,6 +22,8 @@
   <nav>
     <a href="{{ url_for('index') }}">Карта</a>
     <a href="{{ url_for('mosaic_page') }}">Мозаика</a>
+    {% if streamer_ui %}<a href="{{ streamer_ui }}" target="_blank" rel="noopener">Стример</a>{% endif %}
+    {% if viewer_ui %}<a href="{{ viewer_ui }}" target="_blank" rel="noopener">Аналитика</a>{% endif %}
     <a href="{{ url_for('security_archive_page') }}">Архив</a>
     <a href="{{ url_for('resident_page') }}">Житель</a>
     {% if user and user.role == 'admin' %}<a href="{{ url_for('automation_page') }}">Автоматизация</a>{% endif %}

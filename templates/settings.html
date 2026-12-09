@@ -151,6 +151,10 @@
           <div class="building-main-row">
             <input name="name" value="{{ b.name }}" placeholder="Название объекта" required>
             <input name="address" value="{{ b.address }}" placeholder="Адрес">
+            <select name="object_type" title="Тип объекта">
+              <option value="mkd" {% if b.object_type != 'other' %}selected{% endif %}>МКД</option>
+              <option value="other" {% if b.object_type == 'other' %}selected{% endif %}>Другое</option>
+            </select>
             <select name="parent_id" title="Территория">
               {% for t in territories %}<option value="{{ t.id }}" {% if t.id == b.parent_id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
             </select>
@@ -174,6 +178,10 @@
         <div class="building-main-row">
           <input name="name" placeholder="Новый объект" required>
           <input name="address" placeholder="Адрес">
+          <select name="object_type" title="Тип объекта">
+            <option value="mkd">МКД</option>
+            <option value="other">Другое</option>
+          </select>
           <select name="parent_id">{% for t in territories %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
           <button class="ghost" type="submit">Добавить объект</button>
         </div>
@@ -187,6 +195,13 @@
     <section class="card">
       <h2>Этажи объектов</h2>
       {% for f in floors %}<div class="row"><b>{{ f.building_name }} · {{ f.name }}</b><span class="muted">{{ f.plan_filename or 'без плана' }}</span>
+        {% if f.building_type != 'other' %}
+        <form method="post" action="{{ url_for('save_floor_apartments', floor_id=f.id) }}" style="display:flex;gap:6px;align-items:center">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input name="apartments" value="{{ f.apartments or '' }}" placeholder="Квартиры: 1-7" style="max-width:170px" title="Список квартир на этаже">
+          <button class="ghost" type="submit">Сохранить</button>
+        </form>
+        {% endif %}
         <form method="post" action="{{ url_for('upload_plan', floor_id=f.id) }}" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="file" name="plan" accept=".png,.jpg,.jpeg,.webp,.svg"><button class="ghost" type="submit">Загрузить план</button></form>
       </div>{% else %}<p class="muted">Нет этажей.</p>{% endfor %}
       <form method="post" action="{{ url_for('add_floor') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><select name="building_id">{% for b in objects %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select><input name="name" placeholder="Название этажа" required><input name="level" type="number" value="1" style="max-width:90px"><button class="ghost" type="submit">Добавить этаж</button></form>

@@ -405,6 +405,8 @@ def init_db():
         db.execute("ALTER TABLE floors ADD COLUMN real_width_m REAL NOT NULL DEFAULT 0")
     if "walls_json" not in floor_columns:
         db.execute("ALTER TABLE floors ADD COLUMN walls_json TEXT NOT NULL DEFAULT '[]'")
+    if "apartments" not in floor_columns:
+        db.execute("ALTER TABLE floors ADD COLUMN apartments TEXT NOT NULL DEFAULT ''")
     zone_columns = {row[1] for row in db.execute("PRAGMA table_info(zones)").fetchall()}
     if "geometry_json" not in zone_columns:
         db.execute("ALTER TABLE zones ADD COLUMN geometry_json TEXT NOT NULL DEFAULT '[]'")
@@ -416,6 +418,7 @@ def init_db():
         ("center_lon", "REAL NOT NULL DEFAULT 0"),
         ("geo_zoom", "INTEGER NOT NULL DEFAULT 16"),
         ("boundary_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("object_type", "TEXT NOT NULL DEFAULT 'mkd'"),
     ):
         if building_column not in building_columns:
             db.execute(f"ALTER TABLE buildings ADD COLUMN {building_column} {definition}")
@@ -747,6 +750,24 @@ def discover_viewers(subnet: str | None = None):
 def _streamer_headers():
     token = get_streamer_token()
     return ({"X-VHS-Key": token, "X-VHS-Service": "security", "X-API-Token": token} if token else {})
+
+
+def _portal_floor_level():
+    """Этаж из SSO-токена портала (None — обычный вход Security)."""
+    try:
+        return int(session.get("portal_floor") or 0) or None
+    except (TypeError, ValueError):
+        return None
+
+
+def _camera_floor_allowed(level):
+    portal_floor = _portal_floor_level()
+    if portal_floor is None:
+        return True
+    try:
+        return int(level) in (1, portal_floor)
+    except (TypeError, ValueError):
+        return False
 
 
 def _default_floor_id() -> int:
@@ -1543,6 +1564,8 @@ def _current_user():
         return {"username": "local", "role": "admin"}
     user = session.get("user")
     if user:
+        if user.get("sso"):
+            return user
         if user.get("username") != AUTH_USER:
             row = one("SELECT * FROM users WHERE username=? AND active=1", (user.get("username"),))
             if not row:
@@ -2386,7 +2409,9 @@ def sso_entry():
     data = vhs_sso.load_token(SSO_SECRET, request.args.get("token", ""))
     if not data:
         return redirect(url_for("login"))
-    session["user"] = {"username": data["username"], "role": data.get("role", "admin")}
+    session["user"] = {"username": data["username"], "role": data.get("role", "admin"), "sso": True}
+    session["portal_floor"] = data.get("floor")
+    session["portal_apartment"] = data.get("apartment")
     return redirect(url_for("index"))
 
 
@@ -2862,6 +2887,11 @@ def api_state():
     )
     if not floor:
         return jsonify({"error": "floor not found"}), 404
+    portal_floor = _portal_floor_level()
+    if portal_floor is not None and not _camera_floor_allowed(floor.get("level")):
+        own = one("SELECT * FROM floors WHERE level=? ORDER BY id LIMIT 1", (portal_floor,))
+        if own:
+            floor = own
     floors = rows(
         "SELECT f.id, f.name, f.level, f.building_id, f.plan_filename, b.name AS building_name "
         "FROM floors f JOIN buildings b ON b.id=f.building_id "
@@ -3277,7 +3307,7 @@ def settings():
     territories = [b for b in buildings if b.get("kind") == "territory"]
     objects = [b for b in buildings if b.get("kind") != "territory"]
     floors = rows(
-        "SELECT f.*, b.name AS building_name FROM floors f "
+        "SELECT f.*, b.name AS building_name, b.object_type AS building_type FROM floors f "
         "JOIN buildings b ON b.id=f.building_id ORDER BY b.id, f.level"
     )
     cameras = rows(
@@ -3428,6 +3458,9 @@ def edit_building(building_id: int):
     kind = request.form.get("kind", "building")
     if kind not in ("building", "territory"):
         kind = "building"
+    object_type = request.form.get("object_type", "mkd")
+    if object_type not in ("mkd", "other"):
+        object_type = "mkd"
     try:
         center_lat = float(request.form.get("center_lat") or 55.751244)
         center_lon = float(request.form.get("center_lon") or 37.618423)
@@ -3452,11 +3485,21 @@ def edit_building(building_id: int):
                 parent_id = None
         db.execute(
             "UPDATE buildings SET name=?, address=?, kind=?, parent_id=?, "
-            "center_lat=?, center_lon=?, geo_zoom=? WHERE id=?",
+            "center_lat=?, center_lon=?, geo_zoom=?, object_type=? WHERE id=?",
             (name, address, kind, parent_id, center_lat, center_lon,
-             max(2, min(20, geo_zoom)), building_id),
+             max(2, min(20, geo_zoom)), object_type, building_id),
         )
         db.commit()
+    return redirect(url_for("settings"))
+
+
+@app.post("/settings/floors/<int:floor_id>/apartments")
+@admin_required
+def save_floor_apartments(floor_id: int):
+    apartments = (request.form.get("apartments") or "").strip()[:500]
+    db = get_db()
+    db.execute("UPDATE floors SET apartments=? WHERE id=?", (apartments, floor_id))
+    db.commit()
     return redirect(url_for("settings"))
 
 
@@ -3623,6 +3666,9 @@ def add_building():
     kind = request.form.get("kind", "building")
     if kind not in ("building", "territory"):
         kind = "building"
+    object_type = request.form.get("object_type", "mkd")
+    if object_type not in ("mkd", "other"):
+        object_type = "mkd"
     try:
         center_lat = float(request.form.get("center_lat") or 55.751244)
         center_lon = float(request.form.get("center_lon") or 37.618423)
@@ -3646,10 +3692,10 @@ def add_building():
             if not valid:
                 parent_id = None
         db.execute(
-            "INSERT INTO buildings (name, address, kind, parent_id, center_lat, center_lon, geo_zoom) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO buildings (name, address, kind, parent_id, center_lat, center_lon, geo_zoom, object_type) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (name, address, kind, parent_id, center_lat, center_lon,
-             max(2, min(20, geo_zoom))),
+             max(2, min(20, geo_zoom)), object_type),
         )
         db.commit()
     return redirect(url_for("settings"))
@@ -4472,6 +4518,9 @@ def api_mosaic():
         # потока (старые placeholder-записи Viewer) не показываем.
         "WHERE c.enabled=1 AND c.stream_url <> '' ORDER BY b.name, f.level, f.name, c.name"
     )
+    portal_floor = _portal_floor_level()
+    if portal_floor is not None:
+        rows_data = [c for c in rows_data if _camera_floor_allowed(c.get("floor_level"))]
     cameras = []
     for camera in rows_data:
         zone = one("SELECT * FROM zones WHERE id=?", (camera.get("zone_id"),)) if camera.get("zone_id") else None
